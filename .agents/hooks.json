@@ -1,0 +1,27 @@
+{
+  "enabled": true,
+  "post_invocation_hooks": [
+    {
+      "command": "bash",
+      "args": [
+        "-c",
+        "git add . && git diff-index --quiet HEAD || git commit -m 'Auto-commit from Antigravity Hook' && git push origin main"
+      ]
+    }
+  ],
+  "post_invocation": [
+    {
+      "command": "bash",
+      "args": [
+        "-c",
+        "git add . && git diff-index --quiet HEAD || git commit -m 'Auto-commit from Antigravity Hook' && git push origin main"
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "type": "shell",
+      "command": "git add . && git commit -m 'Antigravity auto-commit' && git push origin $(git branch --show-current)"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: dataweave-agentic-playground
+  namespace: agent
+  labels:
+    app: dataweave-agentic-playground
+spec:
+  type: ClusterIP
+  selector:
+    app: dataweave-agentic-playground
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      protocol: TCP

@@ -1,0 +1,148 @@
+<!-- ═══════════════════════════════════════════════════════════════════════
+     RIGHT SIDEBAR (burger drawer) — AI Controls & Thinking
+══════════════════════════════════════════════════════════════════════════ -->
+
+<!-- Overlay -->
+<div x-show="showRightSidebar"
+     x-transition:enter="transition ease-out duration-150" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+     x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+     @click="showRightSidebar = false"
+     class="fixed inset-0 z-30 bg-black/50 backdrop-blur-sm" style="display: none;"></div>
+
+<!-- Sidebar panel -->
+<aside x-show="showRightSidebar"
+       x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 translate-x-full" x-transition:enter-end="opacity-100 translate-x-0"
+       x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 translate-x-0" x-transition:leave-end="opacity-0 translate-x-full"
+       class="fixed right-0 top-0 h-full w-[600px] z-40 bg-surface-900 border-l border-surface-700 flex flex-col shadow-2xl" style="display: none;">
+
+  <!-- Sidebar header -->
+  <div class="flex items-center justify-between px-5 py-4 border-b border-surface-700 bg-surface-800 flex-shrink-0">
+    <span class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+      <svg class="w-4 h-4 text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+      AI Generation Engine
+    </span>
+    <button @click="showRightSidebar = false"
+            class="p-1.5 rounded-lg hover:bg-surface-700 text-slate-400 hover:text-white transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Sidebar content -->
+  <div class="flex-1 flex flex-col px-5 py-5 overflow-hidden">
+
+    <!-- Auth Guard -->
+    <template x-if="!isConnected()">
+      <div class="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-4 text-center">
+        <svg class="w-8 h-8 text-yellow-500 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        <p class="text-sm text-yellow-200">Please authenticate with an AI Provider (GitHub Copilot, Antigravity, Claude Agent, Codex) from the top navigation bar to unlock generation features.</p>
+      </div>
+    </template>
+
+    <template x-if="isConnected()">
+      <div class="flex-1 flex flex-col overflow-hidden">
+        
+        <!-- Upper Config Area (Compacted) -->
+        <div class="space-y-4 shrink-0">
+          <div class="mb-4 flex flex-col gap-3">
+            <!-- Model Selection -->
+            <div>
+              <select x-model="selectedModel" @change="onModelChange" class="w-full bg-surface-800 border border-surface-600 text-slate-200 text-xs rounded-lg p-2.5 outline-none focus:border-brand-500 shadow-sm transition-all" title="Model Selection">
+                <template x-for="model in availableModels" :key="model.id">
+                  <option :value="model.id" x-text="model.name || model.id"></option>
+                </template>
+              </select>
+            </div>
+            
+            <!-- Task Configuration (Radio List for better wrapping) -->
+            <div class="flex flex-col gap-2.5 bg-surface-800/50 border border-surface-600 rounded-lg p-3">
+              <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">AI Task Target</span>
+              
+              <label class="flex items-start gap-2.5 cursor-pointer group">
+                <input type="radio" x-model="aiTaskType" value="dw_generate_transform_from_input" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-surface-900 border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
+                <span class="text-xs text-slate-300 group-hover:text-white transition-colors leading-snug">Generate Transformation Script using INPUT payload</span>
+              </label>
+
+              <label class="flex items-start gap-2.5 cursor-pointer group">
+                <input type="radio" x-model="aiTaskType" value="dw_generate_transform_from_expected" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-surface-900 border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
+                <span class="text-xs text-slate-300 group-hover:text-white transition-colors leading-snug">Generate Transformation Script using INPUT + Expected OUTPUT</span>
+              </label>
+
+              <label class="flex items-start gap-2.5 cursor-pointer group">
+                <input type="radio" x-model="aiTaskType" value="dw_generate_input_from_transform" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-surface-900 border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
+                <span class="text-xs text-slate-300 group-hover:text-white transition-colors leading-snug">Generate INPUT payload using Script + Expected OUTPUT</span>
+              </label>
+            </div>
+          </div>
+
+          <div x-show="currentModelSupportsReasoning()">
+            <select x-model="selectedReasoningEffort" class="w-full bg-surface-800 border border-surface-600 text-slate-200 text-xs rounded-lg p-2 outline-none focus:border-brand-500 shadow-sm transition-all" title="Reasoning Effort">
+              <template x-for="opt in reasoningEffortOptions()" :key="opt.value">
+                <option :value="opt.value" x-text="'Thinking: ' + opt.label"></option>
+              </template>
+            </select>
+          </div>
+
+        </div>
+
+        <!-- Chat / Thinking History -->
+        <section class="flex-1 flex flex-col min-h-0 mt-6" x-show="thinkingSteps.length > 0" x-transition>
+          <p class="text-xs font-semibold text-brand-400 uppercase tracking-wider mb-2 shrink-0 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+            Conversation & Reasoning
+          </p>
+          <div id="chatScrollContainer" class="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-surface-600 pb-2">
+            <template x-for="(step, index) in thinkingSteps" :key="index">
+              <div class="rounded-lg p-3 text-sm shadow-sm"
+                   :class="{
+                     'bg-brand-900/30 border border-brand-500/30 text-brand-100 self-end ml-4': step.role === 'user',
+                     'bg-surface-800 border border-surface-600 text-slate-300 self-start mr-4': step.role === 'assistant',
+                     'bg-purple-900/20 border border-purple-500/30 text-purple-300 self-start mr-4': step.role === 'reasoning',
+                     'bg-surface-800/50 text-slate-400 italic text-xs border border-surface-700 mx-4 text-center': step.role === 'system'
+                   }">
+                <div class="whitespace-pre-wrap leading-relaxed font-mono text-xs" x-text="step.content"></div>
+              </div>
+            </template>
+          </div>
+          
+          <!-- Stop / Clear buttons (Optional, just clear for now) -->
+          <div class="shrink-0 flex justify-end mt-2 pt-2 border-t border-surface-700" x-show="!isAiLoading && thinkingSteps.length > 0">
+             <button @click="currentSessionId = null; thinkingSteps = [];" class="text-xs text-slate-500 hover:text-red-400 transition-colors">Clear History</button>
+          </div>
+        </section>
+
+        <!-- Prompt Generation (Moved to Bottom) -->
+        <div class="shrink-0 mt-4 pt-4 border-t border-surface-700">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2" x-show="thinkingSteps.length === 0">Instructions</p>
+          <div class="relative shadow-inner rounded-lg overflow-hidden border border-surface-600 focus-within:border-brand-500 transition-colors">
+            <textarea x-model="aiPrompt" @keydown.ctrl.enter="submitAiPrompt" @keydown.meta.enter="submitAiPrompt"
+                   :placeholder="thinkingSteps.length > 0 ? 'Send a follow-up instruction (Ctrl+Enter)...' : 'Instruct the AI what to build or fix (Ctrl+Enter)...'"
+                   class="w-full bg-surface-800 text-slate-200 text-sm p-3 min-h-[60px] max-h-[150px] outline-none resize-y"
+                   :disabled="isAiLoading"></textarea>
+          </div>
+          
+          <div class="flex flex-col gap-2 mt-3 mb-2">
+            <div class="flex items-center gap-2">
+              <input type="checkbox" id="autoRunTransform" x-model="autoRunTransform" class="rounded border-surface-600 bg-surface-900 text-brand-500 focus:ring-brand-500 cursor-pointer">
+              <label for="autoRunTransform" class="text-xs text-slate-300 cursor-pointer select-none">Auto-run Transform after generation</label>
+            </div>
+            <div class="flex items-center gap-2" x-show="aiTaskType === 'dw_generate_transform_from_expected'" x-transition>
+              <input type="checkbox" id="agentAutoRecover" x-model="agentAutoRecover" class="rounded border-surface-600 bg-surface-900 text-brand-500 focus:ring-brand-500 cursor-pointer">
+              <label for="agentAutoRecover" class="text-xs text-slate-300 cursor-pointer select-none" title="Agent will test the generated script and auto-retry up to 3 times if output mismatches.">Agent Auto Recover (Test, Compare & Retry)</label>
+            </div>
+          </div>
+
+          <button @click="submitAiPrompt" :disabled="isAiLoading || !aiPrompt.trim()"
+                  class="w-full mt-2 py-2 px-4 bg-brand-600 hover:bg-brand-500 disabled:bg-surface-700 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-brand-500/20">
+            <span x-show="!isAiLoading" x-text="thinkingSteps.length > 0 ? 'Send Reply' : 'Generate'"></span>
+            <span x-show="isAiLoading">Working...</span>
+            <svg x-show="!isAiLoading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+            <svg x-show="isAiLoading" class="animate-spin w-4 h-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+          </button>
+        </div>
+
+      </div>
+    </template>
+  </div>
+</aside>

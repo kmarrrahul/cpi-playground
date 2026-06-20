@@ -1,0 +1,26 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dataweave-agentic-playground-ing
+  namespace: agent
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/enable-rewrite-log: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: ingress-nginx
+  tls:
+    - hosts:
+        - dataweave-agentic-playground.example.com
+      secretName: dataweave-agentic-playground-tls
+  rules:
+    - host: dataweave-agentic-playground.example.com
+      http:
+        paths:
+          - path: /agents/dataweave-agentic-playground(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: dataweave-agentic-playground
+                port:
+                  number: 80
