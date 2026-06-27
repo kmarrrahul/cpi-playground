@@ -1,16 +1,18 @@
-# DataWeave Agentic Playground 🚀
+# DataWeave AI Playground 🚀
 
 *If you found this project useful, please give it a ⭐️ to show your support!*
 
-**DataWeave Agentic Playground** is a self-hosted, vendor-agnostic AI Playground template designed to autonomously generate, explain, and debug DataWeave 2.0 transformation scripts. It gives you a unified, web-based chat interface to orchestrate your local or remote workflows through various popular AI pair programmer SDKs available today: GitHub Copilot SDK, Google Antigravity, Cursor SDK, Claude Agent SDK, and Codex SDK.
+![DataWeave AI Playground Interface](screenshots/Agentic_Dwl_pg_1_Transform.png)
 
-DataWeave Agentic Playground is built around your existing subscriptions. If you have a GitHub Copilot license, you can connect the Github Copilot SDK. If you subscribe to Google AI Studio, you can use Antigravity. If you are a Cursor Pro user, connect the Cursor SDK. Have AWS Bedrock access or an Anthropic account? Connect Claude Agent directly. Already using a ChatGPT subscription, OpenAI, AWS Bedrock Mantle or Ollama? Connect Codex. Use what you already pay for!
+**DataWeave AI Playground** is a self-hosted, vendor-agnostic AI Playground template designed to autonomously generate, explain, and debug DataWeave 2.0 transformation scripts. It gives you a unified, web-based chat interface to orchestrate your local or remote workflows through various popular AI pair programmer SDKs available today: GitHub Copilot SDK, Google Antigravity, Cursor SDK, Claude Agent SDK, and Codex SDK.
+
+DataWeave AI Playground is built around your existing subscriptions. If you have a GitHub Copilot license, you can connect the Github Copilot SDK. If you subscribe to Google AI Studio, you can use Antigravity. If you are a Cursor Pro user, connect the Cursor SDK. Have AWS Bedrock access or an Anthropic account? Connect Claude Agent directly. Already using a ChatGPT subscription, OpenAI, AWS Bedrock Mantle or Ollama? Connect Codex. Use what you already pay for!
 
 By wrapping best-in-class agentic SDKs into a single backend, this template lets you seamlessly switch between AI providers without vendor lock-in. You bring your own credentials (BYOK), and the agent securely runs terminal commands, utilizes extensible Agent Skills, reads files, and writes code on your behalf in an ephemeral, isolated environment.
 
 ---
 
-## 🌟 Why DataWeave Agentic Playground?
+## 🌟 Why DataWeave AI Playground?
 
 You can use your existing AI subscription to generate Dataweave scripts using just your browser just by sending prompts in natural language.
 
@@ -26,22 +28,24 @@ You can use your existing AI subscription to generate Dataweave scripts using ju
 
 This application is built around a robust 3-pane interface that mirrors professional integration development environments, enhanced with agentic reasoning:
 
-### 🧩 3-Pane Intelligent Editor
-- **Input JSON:** The source data schema payload.
+### 🧩 Tabbed Multi-Input Intelligent Editor
+- **Input / Identifiers:** The source data schema payloads, supporting multiple tabs for arbitrary DataWeave identifiers (like `payload`, `vars`, and `attributes`) with format selection (JSON, XML, CSV, TXT).
 - **DataWeave Script:** The transformation logic, auto-populated by the AI.
-- **Output / Expected:** The resulting data or the target shape the AI uses to guide its generation.
+- **Output / Expected:** The resulting data or the target shape the AI uses to guide its generation, with selectable output formats.
 
 ### 🔌 Extensible Agent Skills
 The backend natively supports expanding the agent's capabilities via **Agent Skills**. The agent can be equipped with custom verification skills to run the generated DataWeave scripts locally, ensuring syntax correctness and validating the output before presenting it to the user.
 
 ### 🧠 Deep Reasoning Integration
-Unlike standard chat interfaces, the DataWeave Agentic Playground exposes the underlying "thinking steps" and reasoning process of the agent. You can observe the AI analyzing your schemas, mapping fields, and identifying syntax patterns in real-time.
+Unlike standard chat interfaces, the DataWeave AI Playground exposes the underlying "thinking steps" and reasoning process of the agent. You can observe the AI analyzing your schemas, mapping fields, and identifying syntax patterns in real-time.
+
+![AI Reasoning Sidebar](screenshots/Sidebar.png)
 
 ---
 
 ## 🔌 Bruno API Collections
 
-A [Bruno](https://www.usebruno.com/) collection is provided in the `bruno/` directory to help you test backend endpoints (`/api/run`, `/api/followup`, etc.) locally. Simply import the collection and configure your environment variables to start testing.
+A [Bruno](https://www.usebruno.com/) collection is provided in the `bruno-collection/` directory to help you test backend endpoints (`/api/run`, `/api/followup`, etc.) locally. Simply import the collection and configure your environment variables to start testing.
 
 ---
 
@@ -60,16 +64,21 @@ A [Bruno](https://www.usebruno.com/) collection is provided in the `bruno/` dire
 
 ## 🚀 Quick Start (Local Development)
 
+> **⚠️ Prerequisite:** You must have the [DataWeave CLI](https://github.com/mulesoft-labs/data-weave-cli) installed and available in your system's `PATH` to execute DataWeave scripts locally.
+
 ```bash
-git clone https://github.com/kmarrrahul/agentic-dataweave-playground.git
-cd agentic-dataweave-playground
+git clone https://github.com/kmarrrahul/dataweave-ai-playground.git
+cd dataweave-ai-playground
 pip install -r requirements.txt
+
+# (Optional) Export your GitHub OAuth App credentials to enable GitHub OAuth login for Githb Copilot SDK
+export GITHUB_OAUTH_CLIENT_ID="your_client_id"
+export GITHUB_OAUTH_CLIENT_SECRET="your_client_secret"
+export GITHUB_OAUTH_REDIRECT_URI="http://localhost:8080/api/oauth/callback"
 
 # Run the Uvicorn server
 python -m uvicorn app.main:app --port 8080 --reload
 ```
-
-Open `http://localhost:8080`, select your preferred AI provider in the sidebar, plug in your API key, and start transforming your data autonomously!
 
 ---
 
@@ -77,23 +86,26 @@ Open `http://localhost:8080`, select your preferred AI provider in the sidebar, 
 
 ### Build
 ```bash
-docker build -t dataweave-agentic-playground:latest .
+docker build -t dataweave-ai-playground:latest .
 ```
 
 ### Run
-To start the container locally:
+To start the container locally (pass GitHub OAuth credentials via `-e` to enable GHCP SDK Github Oauth login):
 
 ```bash
 docker run -it --name dataweave-playground \
   -p 127.0.0.1:8080:8080 -p "[::1]:8080:8080" \
-  dataweave-agentic-playground:latest
+  -e GITHUB_OAUTH_CLIENT_ID="your_client_id" \
+  -e GITHUB_OAUTH_CLIENT_SECRET="your_client_secret" \
+  -e GITHUB_OAUTH_REDIRECT_URI="http://localhost:8080/api/oauth/callback" \
+  dataweave-ai-playground:latest
 ```
 
 ---
 
 ## ☸️ Kubernetes Deployment
 
-DataWeave Agentic Playground is fully prepared for multi-tenant production deployments on Kubernetes.
+DataWeave AI Playground is fully prepared for multi-tenant production deployments on Kubernetes.
 
 ```bash
 kubectl apply -f k8s/deployment.yaml

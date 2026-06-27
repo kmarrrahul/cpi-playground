@@ -1,6 +1,6 @@
 # 🧪 SDK Integration Test Matrix
 
-This document tracks the manual testing status of the various AI SDKs and their supported providers/authentication methods within the DataWeave Agentic Playground. 
+This document tracks the manual testing status of the various AI SDKs and their supported providers/authentication methods within the DataWeave AI Playground. 
 
 Update the checkboxes below as new integration pathways are validated.
 - `[x]` = Tested & Verified
@@ -9,7 +9,7 @@ Update the checkboxes below as new integration pathways are validated.
 ## 1. GitHub Copilot SDK
 - [x] GitHub OAuth
 - [x] GitHub Personal Access Token (PAT)
-- [ ] OpenAI / Ollama (BYOK)
+- [ ] OpenAI (BYOK)
 - [ ] Azure OpenAI (BYOK)
 - [ ] Anthropic (BYOK)
 
@@ -17,13 +17,12 @@ Update the checkboxes below as new integration pathways are validated.
 - [x] Gemini API Key
 
 ## 3. Claude Agent SDK
-- [x] Amazon Bedrock (BYOK)
+- [ ] Amazon Bedrock (BYOK)
 - [ ] Google GCP (Formerly Vertex AI)
 - [ ] Anthropic Console API Key
 
 ## 4. Codex SDK
 - [x] ChatGPT Subscription
-- [x] Local Ollama
 - [ ] OpenAI API Key
 - [ ] AWS Bedrock (Mantle Endpoint)
 

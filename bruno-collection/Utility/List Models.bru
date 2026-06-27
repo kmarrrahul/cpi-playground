@@ -1,0 +1,155 @@
+meta {
+  name: List Models
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/models
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{GEMINI_API_KEY}}
+}
+
+body:json {
+  {
+    "provider": "antigravity"
+  }
+}
+
+docs {
+  List available LLM models from the configured provider.
+  Requires a valid token (e.g. GEMINI_API_KEY) and the provider specified in the body.
+  
+  Example Body for Antigravity:
+  {
+    "provider": "antigravity"
+  }
+  
+  Example Body for Copilot:
+  {
+    "provider": "copilot"
+  }
+}
+
+example {
+  name: Antigravity Models
+  
+  request: {
+    url: {{baseUrl}}/api/models
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "provider": "antigravity"
+      }
+    }
+  }
+  
+  response: {
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+  
+      '''
+    }
+  }
+}
+
+example {
+  name: Copilot Models
+  
+  request: {
+    url: {{baseUrl}}/api/models
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "provider": "copilot"
+      }
+    }
+  }
+  
+  response: {
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+  
+      '''
+    }
+  }
+}
+
+example {
+  name: Claude Models
+  
+  request: {
+    url: {{baseUrl}}/api/models
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "provider": "claude",
+        "auth_method": "anthropic",
+        "region": "us-east-1"
+      }
+    }
+  }
+  
+  response: {
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+  
+      '''
+    }
+  }
+}
+
+example {
+  name: Codex Models
+  
+  request: {
+    url: {{baseUrl}}/api/models
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "provider": "codex",
+        "auth_method": "chatgpt"
+      }
+    }
+  }
+  
+  response: {
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: text
+      content: '''
+  
+      '''
+    }
+  }
+}

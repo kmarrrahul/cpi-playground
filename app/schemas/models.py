@@ -1,4 +1,5 @@
 """Request / response models for Agent Harness Template"""
+from typing import Any
 from pydantic import BaseModel
 
 class RunRequest(BaseModel):
@@ -6,9 +7,8 @@ class RunRequest(BaseModel):
     # "copilot" (default for backward compat) | "antigravity" | "cursor" | "claude_code"
     provider: str = "copilot"
     feature: str                        # "playground"
-    params: dict[str, str]              # query, prompt, etc.
+    params: dict[str, Any]              # query, prompt, etc.
     model: str = "claude-sonnet-4.6"
-    generate_diagram: bool = False
     # Optional per-session gh CLI token supplied from the UI.
     gh_cli_token: str = ""
     gh_cli_hostname: str = "github.com"
@@ -39,7 +39,7 @@ class FollowupRequest(BaseModel):
     session_id: str
     query: str
     feature: str = ""
-    params: dict[str, str] = {}
+    params: dict[str, Any] = {}
     model: str = "claude-sonnet-4.6"
     gh_cli_token: str = ""
     gh_cli_hostname: str = "github.com"

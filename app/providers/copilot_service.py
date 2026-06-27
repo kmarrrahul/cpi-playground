@@ -25,10 +25,10 @@ logger = logging.getLogger(__name__)
 # ── Feature → tool restriction mapping ────────────────────────────────────
 # None means "all tools" (["*"]).  A list restricts the session to those tools.
 _FEATURE_TOOLS: dict[str, list[str] | None] = {
-    "aws_governance": None,   # AWS CLI via shell + filesystem tools
-    "iac_generator":  None,   # AWS CLI + Terraform + filesystem tools
-    "k8s_ops":        None,   # kubectl via shell tool with per-user KUBECONFIG
-    "playground":     None,   # all tools
+    "playground": None,   # all tools
+    "dw_generate_transform_from_input": None,
+    "dw_generate_transform_from_expected": None,
+    "dw_generate_input_from_transform": None,
 }
 
 # ── Per-user client pool (keyed by SHA-256(token)[:16]) ───────────────────

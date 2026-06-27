@@ -1,0 +1,82 @@
+meta {
+  name: Run Feature - Antigravity Provider
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{GEMINI_API_KEY}}
+}
+
+body:json {
+  {
+      "provider": "antigravity",
+      "feature": "dw_generate_transform_from_expected",
+      "params": {
+          "prompt": "Generate",
+          "inputs": [
+              {
+                  "id": "payload",
+                  "format": "XML",
+                  "content": "<company>\n    <departments>\n        <department name=\"Engineering\">\n            <employee id=\"101\" role=\"Backend\">John Doe</employee>\n            <employee id=\"102\" role=\"Frontend\">Jane Smith</employee>\n        </department>\n        <department name=\"Marketing\">\n            <employee id=\"201\" role=\"SEO\">Bob Brown</employee>\n        </department>\n    </departments>\n</company>"
+              },
+              {
+                  "id": "vars",
+                  "format": "JSON",
+                  "content": "{\n\"tagline\" : {\"tag\": \"Go Beyond!\"}\n}"
+              }
+          ],
+          "transform_script": "%dw 2.0\noutput application/json\n---\npayload",
+          "expected_output": "{\n  \"company\": {\n    \"departments\": [\n      {\n        \"name\": \"Engineering\",\n        \"employees\": [\n          {\n            \"id\": 101,\n            \"role\": \"Backend\",\n            \"name\": \"John Doe\"\n          },\n          {\n            \"id\": 102,\n            \"role\": \"Frontend\",\n            \"name\": \"Jane Smith\"\n          }\n        ]\n      },\n      {\n        \"name\": \"Marketing\",\n        \"employees\": [\n          {\n            \"id\": 201,\n            \"role\": \"SEO\",\n            \"name\": \"Bob Brown\"\n          }\n        ]\n      }\n    ]\n  },\n  \"tag\": \"Go Beyond!\"\n}",
+          "output_format": "JSON",
+          "agent_auto_recover": "true"
+      },
+      "model": "gemini-3.1-flash-lite-preview",
+      "reasoning_effort": "",
+      "enabled_skills": [],
+      "claude_auth_method": "anthropic",
+      "claude_bedrock_region": "us-east-1",
+      "claude_vertex_project": "",
+      "claude_vertex_region": "us-central1",
+      "claude_base_url": "",
+      "copilot_byok_type": "",
+      "copilot_byok_base_url": "",
+      "copilot_byok_wire_api": "responses",
+      "copilot_byok_api_key": "",
+      "codex_api_key": "",
+      "codex_auth_method": "chatgpt",
+      "codex_bedrock_region": "us-east-1",
+      "codex_ollama_base_url": "http://localhost:11434/v1",
+      "app_session_key": "9a87f940dc308de61f7aadd38c7c30de"
+  }
+}
+
+docs {
+  Run a Playground feature prompt via the Antigravity (Gemini) provider.
+  
+  Body fields:
+  - provider: "antigravity" — uses Google Gemini as the LLM backend
+  - feature: "playground" — the feature to execute
+  - params.prompt: the user's natural language query
+  - model: the Gemini model to use (e.g. "gemini-3.5-flash")
+  - aws: optional AWS credentials object (empty = use server env)
+  - kube: optional Kubernetes config (empty = use server env)
+  - reasoning_effort: "low" | "medium" | "high"
+  
+  Returns an SSE stream (text/event-stream) with events:
+  - delta: incremental assistant text
+  - message: complete assistant message
+  - reasoning / reasoning_delta: model thinking
+  - tool_start / tool_end: tool invocations
+  - done: session complete (includes session_id for follow-up)
+  - error: error message
+  
+  Authentication: Bearer token required (geminiApiKey).
+  NOTE: This is an SSE endpoint. Bruno will show the raw SSE text.
+}

@@ -34,7 +34,7 @@ $ErrorActionPreference = 'Stop'
 
 $Registry  = "registry.example.com"
 $Repo      = "myproject"
-$ImageName = "dataweave-agentic-playground"
+$ImageName = "dataweave-ai-playground"
 $TargetImage = "$Registry/$Repo/${ImageName}:${Tag}"
 
 # The build context is the directory containing this script.

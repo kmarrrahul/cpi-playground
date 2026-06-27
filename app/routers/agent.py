@@ -10,81 +10,29 @@ from ..schemas.models import RunRequest, FollowupRequest
 from .. import skills
 from ..dependencies import _get_json_body, _extract_token, _SUPPORTED_PROVIDERS, _PROMPT_BUILDERS, logger
 from ..dependencies import copilot_service, antigravity_service, cursor_service, claude_service, codex_service
-from .dataweave import execute_dw_transform_internal
-import re
 import asyncio
 
 router = APIRouter()
 
-async def agentic_retry_loop(provider_func, initial_prompt, body):
-    max_retries = 3
-    current_prompt = initial_prompt
+async def agentic_stream(provider_func, prompt, body):
+    """Stream AI provider events directly to the client.
+
+    The AI agent is fully autonomous — it generates, executes, verifies,
+    and retries DataWeave scripts on its own via shell tools and prompting.
+    No code-level retry loop is needed.
+    """
     session_id = body.session_id
-    
-    for attempt in range(max_retries):
-        full_text = ""
-        try:
-            async for event in provider_func(current_prompt):
-                event_type = event.get("type")
-                if event_type == "delta":
-                    full_text += event.get("content", "")
-                if event_type == "done":
-                    if event.get("session_id"):
-                        session_id = event.get("session_id")
-                    continue
-                yield json.dumps(event)
-        except Exception as exc:
-            logger.exception("provider error")
-            yield json.dumps({"type": "error", "message": str(exc)})
-            yield json.dumps({"type": "done", "session_id": session_id})
-            return
-            
-        auto_recover = body.params.get("agent_auto_recover", "true").lower() == "true"
-        if body.feature != "dw_generate_transform_from_expected" or not auto_recover:
-            yield json.dumps({"type": "done", "session_id": session_id})
-            return
-            
-        match = re.search(r'```(?:dataweave|dw)?\s*([\s\S]*?)```', full_text, re.IGNORECASE)
-        script = match.group(1).strip() if match else full_text.strip()
-        
-        yield json.dumps({"type": "status", "message": f"Verifying attempt {attempt + 1} internally..."})
-        
-        loop = asyncio.get_running_loop()
-        result = await loop.run_in_executor(None, execute_dw_transform_internal, 
-            body.params.get("input_payload", ""), script, body.params.get("input_format", "JSON"))
-        
-        if "error" in result:
-            error_msg = result["error"]
-            err_short = error_msg.splitlines()[0] if error_msg else "Unknown error"
-            yield json.dumps({"type": "status", "message": f"Execution failed: {err_short}"})
-            if attempt < max_retries - 1:
-                yield json.dumps({"type": "status", "message": "Retrying generation with error context..."})
-                current_prompt = f"{initial_prompt}\n\nThe previous script failed with error:\n```\n{error_msg}\n```\nPlease fix the script. Output ONLY the updated DataWeave 2.0 script in a markdown code block."
-                continue
-            else:
-                yield json.dumps({"type": "status", "message": "Max retries reached. Returning best effort."})
-                yield json.dumps({"type": "done", "session_id": session_id})
-                return
-                
-        expected = body.params.get("expected_output", "").strip()
-        actual = result["output"].strip()
-        
-        def strip_ws(s): return re.sub(r'\s+', '', s)
-        
-        if strip_ws(expected) == strip_ws(actual):
-            yield json.dumps({"type": "status", "message": "Verification passed! Output matches expected."})
-            yield json.dumps({"type": "done", "session_id": session_id})
-            return
-        else:
-            yield json.dumps({"type": "status", "message": "Output did not match expected output."})
-            if attempt < max_retries - 1:
-                yield json.dumps({"type": "status", "message": "Retrying generation with mismatch context..."})
-                current_prompt = f"{initial_prompt}\n\nThe previous script ran successfully but the output did not match.\nActual Output:\n```\n{actual}\n```\nExpected Output:\n```\n{expected}\n```\nPlease fix the script to match the Expected Output. Output ONLY the updated DataWeave 2.0 script in a markdown code block."
-                continue
-            else:
-                yield json.dumps({"type": "status", "message": "Max retries reached. Returning best effort."})
-                yield json.dumps({"type": "done", "session_id": session_id})
-                return
+    try:
+        async for event in provider_func(prompt):
+            event_type = event.get("type")
+            if event_type == "done":
+                if event.get("session_id"):
+                    session_id = event.get("session_id")
+            yield json.dumps(event)
+    except Exception as exc:
+        logger.exception("provider error")
+        yield json.dumps({"type": "error", "message": str(exc)})
+        yield json.dumps({"type": "done", "session_id": session_id})
 
 async def fetch_openai_models(base_url: str, api_key: str) -> list:
     import httpx
@@ -172,7 +120,10 @@ async def run_feature(request: Request):
     if not builder:
         return JSONResponse({"error": f"Unknown feature: {body.feature}"}, status_code=400)
 
-    prompt = builder(body.params, body.generate_diagram)
+    if body.params is None:
+        body.params = {}
+    body.params["provider"] = provider
+    prompt = builder(body.params)
     gh_cli_token = body.gh_cli_token.strip()
     if not gh_cli_token:
         gh_cli_token = os.environ.get("GH_TOKEN_CLI", "").strip()
@@ -192,7 +143,7 @@ async def run_feature(request: Request):
                 active_skills_dir=active_skills_dir, inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_ag, prompt, body))
+        return EventSourceResponse(agentic_stream(_run_ag, prompt, body))
 
     elif provider == "cursor":
         async def _run_cursor(prompt_text):
@@ -203,7 +154,7 @@ async def run_feature(request: Request):
                 active_skills_dir=active_skills_dir, inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_cursor, prompt, body))
+        return EventSourceResponse(agentic_stream(_run_cursor, prompt, body))
 
     elif provider == "claude":
         async def _run_claude(prompt_text):
@@ -216,7 +167,7 @@ async def run_feature(request: Request):
                 active_skills_dir=active_skills_dir, inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_claude, prompt, body))
+        return EventSourceResponse(agentic_stream(_run_claude, prompt, body))
 
     elif provider == "codex":
         async def _run_codex(prompt_text):
@@ -232,7 +183,7 @@ async def run_feature(request: Request):
                 app_session_key=body.app_session_key,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_codex, prompt, body))
+        return EventSourceResponse(agentic_stream(_run_codex, prompt, body))
 
     else:
         async def _run_copilot(prompt_text):
@@ -248,7 +199,7 @@ async def run_feature(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_copilot, prompt, body))
+        return EventSourceResponse(agentic_stream(_run_copilot, prompt, body))
 
 @router.post("/api/followup")
 async def followup(request: Request):
@@ -282,7 +233,7 @@ async def followup(request: Request):
                 gh_cli_hostname=body.gh_cli_hostname, active_skills_dir=active_skills_dir,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_ag_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_ag_followup, body.query, body))
 
     elif provider == "cursor":
         async def _run_cursor_followup(query_text):
@@ -293,7 +244,7 @@ async def followup(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_cursor_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_cursor_followup, body.query, body))
 
     elif provider == "claude":
         async def _run_claude_followup(query_text):
@@ -306,7 +257,7 @@ async def followup(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_claude_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_claude_followup, body.query, body))
 
     elif provider == "codex":
         async def _run_codex_followup(query_text):
@@ -322,7 +273,7 @@ async def followup(request: Request):
                 app_session_key=body.app_session_key,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_codex_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_codex_followup, body.query, body))
 
     else:
         async def _run_copilot_followup(query_text):
@@ -339,4 +290,4 @@ async def followup(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_retry_loop(_run_copilot_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_copilot_followup, body.query, body))

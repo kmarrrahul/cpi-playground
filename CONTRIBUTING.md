@@ -1,4 +1,4 @@
-# Contributing to DataWeave Agentic Playground
+# Contributing to DataWeave AI Playground
 
 First off, thank you for considering contributing! It's people like you that make this playground a great starting point for the community.
 
@@ -7,8 +7,8 @@ First off, thank you for considering contributing! It's people like you that mak
 1. **Fork & Clone**
    Fork the repository on GitHub, then clone your fork locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/agentic-dataweave-playground.git
-   cd agentic-dataweave-playground
+   git clone https://github.com/YOUR_USERNAME/dataweave-ai-playground.git
+   cd dataweave-ai-playground
    ```
 
 2. **Create a Virtual Environment (Optional)** 
@@ -38,7 +38,7 @@ First off, thank you for considering contributing! It's people like you that mak
 ## 🧪 SDK Prompt Verification Checklist
 
 Verify your local agent setup via prompt testing:
-* **Agent Skills:** "Use Agent Skill `/hello-world` and share the response." (Make sure it is enabled in the UI menu).
+* **Agent Skills:** "Use Agent Skill `/my-skill` and share the response." (Make sure it is enabled in the UI menu).
 * **CLI Execution:** "Use your native CLI tools to list standard resources in my account."
 
 * **GitHub Access:** "List the repositories I have that are forked."

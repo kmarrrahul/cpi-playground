@@ -1,23 +1,23 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: dataweave-agentic-playground
+  name: dataweave-ai-playground
   namespace: agent
   labels:
-    app: dataweave-agentic-playground
+    app: dataweave-ai-playground
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: dataweave-agentic-playground
+      app: dataweave-ai-playground
   template:
     metadata:
       labels:
-        app: dataweave-agentic-playground
+        app: dataweave-ai-playground
     spec:
       containers:
-        - name: dataweave-agentic-playground
-          image: registry.example.com/test/dataweave-agentic-playground:1.0.4
+        - name: dataweave-ai-playground
+          image: registry.example.com/test/dataweave-ai-playground:1.0.4
           imagePullPolicy: IfNotPresent
           command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
           ports:
@@ -45,7 +45,7 @@ spec:
           env:
             # ── Base path for ingress sub-path routing ────────────────────
             - name: BASE_PATH
-              value: "/agents/dataweave-agentic-playground/"
+              value: "/agents/dataweave-ai-playground/"
             # ── Copilot CLI ───────────────────────────────────────────────
             # COPILOT_GITHUB_TOKEN is intentionally omitted: users provide it
             # via the web UI (Bring Your Own PAT).
@@ -61,20 +61,20 @@ spec:
             - name: GITHUB_OAUTH_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: dataweave-agentic-playground-credentials
+                  name: dataweave-ai-playground-credentials
                   key: github-oauth-client-id
             - name: GITHUB_OAUTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: dataweave-agentic-playground-credentials
+                  name: dataweave-ai-playground-credentials
                   key: github-oauth-client-secret
             - name: GITHUB_OAUTH_REDIRECT_URI
-              value: "https://dataweave-agentic-playground.example.com/api/oauth/callback"
+              value: "https://dataweave-ai-playground.example.com/api/oauth/callback"
             # ── GitHub CLI (gh) ───────────────────────────────────────────
             - name: GH_TOKEN_CLI
               valueFrom:
                 secretKeyRef:
-                  name: dataweave-agentic-playground-credentials
+                  name: dataweave-ai-playground-credentials
                   key: gh-token-cli
                   optional: true
             - name: GH_CLI_HOSTNAME

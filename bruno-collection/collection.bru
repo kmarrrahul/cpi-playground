@@ -10,12 +10,20 @@ auth:bearer {
   token: {{copilotToken}}
 }
 
+vars:pre-request {
+  GEMINI_API_KEY: {{process.env.GEMINI_API_KEY}}
+  COPILOT_GITHUB_TOKEN: {{process.env.COPILOT_GITHUB_TOKEN}}
+  ANTHROPIC_OAUTH_TOKEN: {{process.env.ANTHROPIC_OAUTH_TOKEN}}
+  OPENAI_API_KEY: {{process.env.OPENAI_API_KEY}}
+  CHATGPT_SESSION: chatgpt-session
+}
+
 script:pre-request {
   // Read tokens from environment variables and set as Bruno variables
   const copilotToken = bru.getProcessEnv("COPILOT_GITHUB_TOKEN");
   const ghPatToken = bru.getProcessEnv("GH_ENTERPRISE_TOKEN");
   const geminiApiKey = bru.getProcessEnv("GEMINI_API_KEY");
-
+  
   if (copilotToken) {
     bru.setVar("copilotToken", copilotToken);
   }

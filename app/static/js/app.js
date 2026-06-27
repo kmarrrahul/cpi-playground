@@ -18,6 +18,7 @@ window.appStore = function () {
     init() {
       console.log('[DataWeave Playground] Initialising…');
       this.initAuth();
+      this.checkVersion();
       this.$nextTick(() => {
         this.initDataWeave();
       });

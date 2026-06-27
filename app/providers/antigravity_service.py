@@ -87,22 +87,15 @@ def _build_agent_config(
     thinking_level = _THINKING_MAP.get(reasoning_effort.lower()) if reasoning_effort else ThinkingLevel.LOW
 
     # Determine which tools to enable based on feature
-    if feature_id in ("playground", "iac_generator"):
-        # Full tool access for playground and IaC generator
+    if feature_id in (
+        "playground", 
+        "dw_generate_transform_from_input", 
+        "dw_generate_transform_from_expected", 
+        "dw_generate_input_from_transform"
+    ):
+        # Full tool access for playground and DataWeave Playground features
         capabilities = CapabilitiesConfig(
             enabled_tools=BuiltinTools.all_tools(),
-        )
-    elif feature_id in ("aws_governance", "k8s_ops"):
-        # Read tools + run_command for AWS/k8s operations
-        capabilities = CapabilitiesConfig(
-            enabled_tools=[
-                BuiltinTools.LIST_DIR,
-                BuiltinTools.SEARCH_DIR,
-                BuiltinTools.FIND_FILE,
-                BuiltinTools.VIEW_FILE,
-                BuiltinTools.RUN_COMMAND,
-                BuiltinTools.FINISH,
-            ],
         )
     else:
         # Default: read-only + run_command
@@ -127,10 +120,20 @@ def _build_agent_config(
 
     npx_path = _npx_cmd()
 
-    if npx_path and feature_id in ("iac_generator", "playground"):
+    if npx_path and feature_id in (
+        "playground", 
+        "dw_generate_transform_from_input", 
+        "dw_generate_transform_from_expected", 
+        "dw_generate_input_from_transform"
+    ):
         pass # terraform MCP server package does not exist on npm
 
-    if npx_path and feature_id in ("iac_generator", "playground"):
+    if npx_path and feature_id in (
+        "playground", 
+        "dw_generate_transform_from_input", 
+        "dw_generate_transform_from_expected", 
+        "dw_generate_input_from_transform"
+    ):
         import tempfile
         workspace = os.path.join(tempfile.gettempdir(), f"infra-agent-workspace-{session_key}")
         os.makedirs(workspace, exist_ok=True)
@@ -142,7 +145,12 @@ def _build_agent_config(
             )
         )
 
-    if not npx_path and feature_id in ("iac_generator", "playground"):
+    if not npx_path and feature_id in (
+        "playground", 
+        "dw_generate_transform_from_input", 
+        "dw_generate_transform_from_expected", 
+        "dw_generate_input_from_transform"
+    ):
         logger.warning("npx not found — skipping MCP servers (terraform, filesystem). Install Node.js to enable them.")
 
     # Workspaces

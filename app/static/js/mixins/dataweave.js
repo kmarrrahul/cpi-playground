@@ -8,6 +8,7 @@ function dataweaveMixin() {
     
     aiProvider: null,
     showSettings: false,
+    dwVersion: '',
     
     isExecuting: false,
     isAiLoading: false,
@@ -23,7 +24,13 @@ function dataweaveMixin() {
     showOutputPane: true,
     showRightSidebar: false,
 
-    inputFormat: 'JSON',
+    showAddInputModal: false,
+    newInputIdentifier: '',
+
+    inputs: [
+      { id: 'payload', format: 'JSON', content: '{\n  "message": "Hello World"\n}' }
+    ],
+    activeInputId: 'payload',
     outputFormat: 'JSON',
 
     detectFormat(str) {
@@ -47,7 +54,6 @@ function dataweaveMixin() {
     thinkingSteps: [],
     chatHistory: [],
 
-    seedInput: '{\n  "message": "Hello World"\n}',
     seedTransform: '%dw 2.0\noutput application/json\n---\npayload',
 
     initDataWeave() {
@@ -57,40 +63,29 @@ function dataweaveMixin() {
       window.cmEditors = window.cmEditors || {};
       window.cmEditors.inputEditor = CodeMirror.fromTextArea(document.getElementById('inputEditor'), {
         mode: {name: "javascript", json: true},
-        theme: 'material',
+        theme: 'default',
         lineNumbers: true,
         tabSize: 2
       });
       
       window.cmEditors.transformEditor = CodeMirror.fromTextArea(document.getElementById('transformEditor'), {
         mode: "javascript", // DW syntax isn't native to CM5, JS is a decent fallback for colors
-        theme: 'material',
+        theme: 'default',
         lineNumbers: true,
         tabSize: 2
       });
       
       window.cmEditors.outputEditor = CodeMirror.fromTextArea(document.getElementById('outputEditor'), {
         mode: {name: "javascript", json: true},
-        theme: 'material',
+        theme: 'default',
         lineNumbers: true,
         tabSize: 2
       });
 
-      // Auto-detect format on change
-      window.cmEditors.inputEditor.on('change', () => {
-        const val = window.cmEditors.inputEditor.getValue();
-        const fmt = this.detectFormat(val);
-        if (this.inputFormat !== fmt) {
-          this.inputFormat = fmt;
-          window.cmEditors.inputEditor.setOption('mode', this.getModeForFormat(fmt));
-        }
-      });
-
-      window.cmEditors.outputEditor.on('change', () => {
-        const val = window.cmEditors.outputEditor.getValue();
-        const fmt = this.detectFormat(val);
-        if (this.outputFormat !== fmt) {
-          this.outputFormat = fmt;
+      // Remove this old $watch for inputFormat
+      
+      this.$watch('outputFormat', (fmt) => {
+        if (window.cmEditors && window.cmEditors.outputEditor) {
           window.cmEditors.outputEditor.setOption('mode', this.getModeForFormat(fmt));
         }
       });
@@ -114,10 +109,14 @@ function dataweaveMixin() {
       });
 
       // Seed boilerplate
-      window.cmEditors.inputEditor.setValue(this.seedInput);
+      window.cmEditors.inputEditor.setValue(this.inputs[0].content);
       window.cmEditors.transformEditor.setValue(this.seedTransform);
       
-      // Explicit pixel-height sizing — calculate from <main> height minus pane header
+      // Sync on input format change via proxy watch for active tab
+      window.cmEditors.inputEditor.on('change', () => {
+         const current = this.inputs.find(i => i.id === this.activeInputId);
+         if (current) current.content = window.cmEditors.inputEditor.getValue();
+      });
       window._resizeCM = function() {
         const main = document.querySelector('main');
         if (!main) return;
@@ -140,6 +139,76 @@ function dataweaveMixin() {
       setTimeout(() => { window._resizeCM(); }, 150);
       // Resize on window resize
       window.addEventListener('resize', () => { window._resizeCM(); });
+    },
+    
+    switchInputTab(id) {
+       this.activeInputId = id;
+       const next = this.inputs.find(i => i.id === id);
+       if (next && window.cmEditors && window.cmEditors.inputEditor) {
+           window.cmEditors.inputEditor.setValue(next.content);
+           window.cmEditors.inputEditor.setOption('mode', this.getModeForFormat(next.format));
+       }
+    },
+    
+    changeActiveFormat(fmt) {
+       const active = this.inputs.find(i => i.id === this.activeInputId);
+       if (active) {
+           active.format = fmt;
+           if (window.cmEditors && window.cmEditors.inputEditor) {
+              window.cmEditors.inputEditor.setOption('mode', this.getModeForFormat(fmt));
+           }
+       }
+    },
+    
+    addInput() {
+       this.newInputIdentifier = '';
+       this.showAddInputModal = true;
+       // Focus input on next tick
+       setTimeout(() => {
+           const inputEl = document.getElementById('newIdentifierInput');
+           if (inputEl) inputEl.focus();
+       }, 50);
+    },
+    
+    confirmAddInput() {
+       const name = this.newInputIdentifier;
+       if (!name || !name.trim()) return;
+       const id = name.trim();
+       if (this.inputs.some(i => i.id === id)) {
+           alert("Identifier already exists!");
+           return;
+       }
+       this.inputs.push({ id, format: 'JSON', content: '{}' });
+       this.switchInputTab(id);
+       this.showAddInputModal = false;
+    },
+    
+    cancelAddInput() {
+       this.showAddInputModal = false;
+    },
+    
+    removeInput(id) {
+       if (this.inputs.length <= 1) {
+           alert("You must have at least one input.");
+           return;
+       }
+       if (confirm(`Remove input '${id}'?`)) {
+           this.inputs = this.inputs.filter(i => i.id !== id);
+           if (this.activeInputId === id) {
+               this.switchInputTab(this.inputs[0].id);
+           }
+       }
+    },
+    
+    async checkVersion() {
+      try {
+        const response = await fetch('/api/version');
+        const data = await response.json();
+        this.dwVersion = data.dw?.installed || 'not installed';
+      } catch (err) {
+        console.error('Failed to fetch API version:', err);
+        this.dwVersion = 'not installed';
+      }
     },
 
     clearPane(pane) {
@@ -181,13 +250,18 @@ function dataweaveMixin() {
       this.aiError = '';
       
       try {
+        // Ensure active is synced
+        const current = this.inputs.find(i => i.id === this.activeInputId);
+        if (current && window.cmEditors && window.cmEditors.inputEditor) {
+            current.content = window.cmEditors.inputEditor.getValue();
+        }
+
         const res = await fetch('/api/dataweave/transform', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            input_payload: window.cmEditors.inputEditor.getValue(),
+            inputs: this.inputs,
             transform_script: window.cmEditors.transformEditor.getValue(),
-            input_format: this.inputFormat
           })
         });
         
@@ -214,13 +288,17 @@ function dataweaveMixin() {
     async submitAiPrompt() {
       if (!this.aiPrompt.trim()) return;
       
-      const inputVal = window.cmEditors.inputEditor.getValue();
       const transformVal = window.cmEditors.transformEditor.getValue();
       const outputVal = window.cmEditors.outputEditor.getValue();
       const query = this.aiPrompt.trim();
+      
+      const current = this.inputs.find(i => i.id === this.activeInputId);
+      if (current && window.cmEditors && window.cmEditors.inputEditor) {
+          current.content = window.cmEditors.inputEditor.getValue();
+      }
 
       // UI Validation: Block if both panes are exactly the seed boilerplate
-      if (inputVal === this.seedInput && transformVal === this.seedTransform) {
+      if (this.inputs.length === 1 && this.inputs[0].content === '{\n  "message": "Hello World"\n}' && transformVal === this.seedTransform) {
         this.aiError = "Please modify the seed input or transform script before asking the AI. This prevents unnecessary requests using boilerplate data.";
         return;
       }
@@ -258,16 +336,30 @@ function dataweaveMixin() {
             feature: this.aiTaskType,
             params: {
               prompt: query,
-              input_payload: inputVal,
+              inputs: this.inputs,
               transform_script: transformVal,
               expected_output: outputVal,
-              input_format: this.inputFormat,
               output_format: this.outputFormat,
               agent_auto_recover: (this.aiTaskType === 'dw_generate_transform_from_expected' && this.agentAutoRecover) ? 'true' : 'false',
             },
             model: this.selectedModel,
             reasoning_effort: this.selectedReasoningEffort || '',
             enabled_skills: this.enabledSkills || [],
+            claude_auth_method: this.claudeAuthMethod,
+            claude_bedrock_region: this.claudeBedrockRegion,
+            claude_vertex_project: this.claudeVertexProject,
+            claude_vertex_region: this.claudeVertexRegion,
+            claude_base_url: this.claudeBaseUrl,
+            copilot_byok_type: this.copilotByokType,
+            copilot_byok_base_url: this.copilotByokBaseUrl,
+            copilot_byok_wire_api: this.copilotByokWireApi,
+            copilot_byok_api_key: this.copilotByokApiKey,
+            codex_api_key: this.codexApiKey,
+            codex_auth_method: this.codexAuthMethod,
+            codex_bedrock_region: this.codexBedrockRegion,
+            codex_ollama_base_url: this.codexOllamaBaseUrl,
+            inherit_github_env: this.inheritGithubEnv,
+            app_session_key: window.APP_SESSION_KEY,
           };
         } else {
           // RunRequest schema — use the DW feature builders
@@ -276,16 +368,30 @@ function dataweaveMixin() {
             feature: this.aiTaskType,  // maps to dw_generate_transform_from_input, etc.
             params: {
               prompt: query,
-              input_payload: inputVal,
+              inputs: this.inputs,
               transform_script: transformVal,
               expected_output: outputVal,
-              input_format: this.inputFormat,
               output_format: this.outputFormat,
               agent_auto_recover: (this.aiTaskType === 'dw_generate_transform_from_expected' && this.agentAutoRecover) ? 'true' : 'false',
             },
             model: this.selectedModel,
             reasoning_effort: this.selectedReasoningEffort || '',
             enabled_skills: this.enabledSkills || [],
+            claude_auth_method: this.claudeAuthMethod,
+            claude_bedrock_region: this.claudeBedrockRegion,
+            claude_vertex_project: this.claudeVertexProject,
+            claude_vertex_region: this.claudeVertexRegion,
+            claude_base_url: this.claudeBaseUrl,
+            copilot_byok_type: this.copilotByokType,
+            copilot_byok_base_url: this.copilotByokBaseUrl,
+            copilot_byok_wire_api: this.copilotByokWireApi,
+            copilot_byok_api_key: this.copilotByokApiKey,
+            codex_api_key: this.codexApiKey,
+            codex_auth_method: this.codexAuthMethod,
+            codex_bedrock_region: this.codexBedrockRegion,
+            codex_ollama_base_url: this.codexOllamaBaseUrl,
+            inherit_github_env: this.inheritGithubEnv,
+            app_session_key: window.APP_SESSION_KEY,
           };
         }
 
@@ -320,7 +426,9 @@ function dataweaveMixin() {
              if (event.session_id) {
                this.currentSessionId = event.session_id;
              }
-             this.thinkingSteps.push({ content: `✅ Generation complete!`, role: 'system' });
+             if (!this.aiError) {
+               this.thinkingSteps.push({ content: `✅ Generation complete!`, role: 'system' });
+             }
              this._populatePanesFromResponse(fullText);
              handledCompletion = true;
           } else if (event.type === 'error') {
@@ -346,13 +454,40 @@ function dataweaveMixin() {
     },
 
     _extractCodeBlock(text, language) {
-      const pattern = new RegExp('```(?:' + language + ')?\\s*([\\s\\S]*?)```', 'gi');
-      let match;
-      let lastMatch = null;
-      while ((match = pattern.exec(text)) !== null) {
-        lastMatch = match;
+      if (!text) return '';
+      
+      // Use Marked.js lexer for bulletproof code block extraction
+      if (typeof marked !== 'undefined') {
+        try {
+          const tokens = marked.lexer(text);
+          let genericFallback = null;
+          let specificMatch = null;
+          
+          const isTargetLang = (lang) => {
+            if (!lang) return false;
+            const l = lang.toLowerCase().trim();
+            if (language === 'dataweave') return l === 'dataweave' || l === 'dw';
+            return l === language.toLowerCase();
+          };
+
+          for (const token of tokens) {
+            if (token.type === 'code') {
+              genericFallback = token.text; 
+              if (isTargetLang(token.lang)) {
+                specificMatch = token.text; 
+              }
+            }
+          }
+          
+          if (specificMatch) return specificMatch.trim();
+          if (genericFallback) return genericFallback.trim();
+        } catch (e) {
+          console.warn("Markdown parsing failed", e);
+        }
       }
-      return lastMatch ? lastMatch[1].trim() : text.trim();
+
+      // No regex fallback. If no code block found, or marked is missing, return raw text.
+      return text.trim();
     },
 
     _scrollToBottom() {

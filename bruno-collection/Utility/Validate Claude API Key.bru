@@ -1,0 +1,23 @@
+meta {
+  name: Validate Claude API Key
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/auth/claude/validate
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "api_key": "{{ANTHROPIC_OAUTH_TOKEN}}",
+    "auth_method": "anthropic",
+    "bedrock_region": "us-east-1"
+  }
+}
+
+docs {
+  Validate a Claude API key.
+}

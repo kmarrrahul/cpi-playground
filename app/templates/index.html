@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="{{ base_path }}" />
-  <title>DataWeave Agentic Playground</title>
+  <title>DataWeave AI Playground</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -46,7 +46,7 @@
 
   <!-- CodeMirror 5 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material.min.css" />
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
@@ -74,9 +74,12 @@
       --color-slate-900: 15 23 42;
     }
     .CodeMirror {
+      position: absolute !important;
+      top: 0; left: 0; right: 0; bottom: 0;
       height: 100% !important;
+      width: 100% !important;
       font-family: 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', monospace;
-      font-size: 14px;
+      font-size: 20px;
     }
     
     /* Pane action buttons */
@@ -101,35 +104,35 @@
   <link rel="stylesheet" href="static/css/app.css" />
 </head>
 
-<body class="bg-surface-950 text-slate-100 h-screen overflow-hidden flex flex-col antialiased"
+<body class="bg-slate-50 text-slate-900 h-screen overflow-hidden flex flex-col antialiased"
       x-data="appStore()"
       x-init="init()">
 
   {% include "partials/header.html" %}
 
   <!-- AI Connection Bar & Prompt Area -->
-  <div class="bg-surface-900 border-b border-surface-700 pb-3 flex flex-col">
+  <div class="bg-white border-b border-slate-300 pb-3 flex flex-col">
     <!-- Top Row: AI Engine Selection -->
-    <div class="flex items-center justify-between px-4 py-3 bg-surface-950/50 border-b border-surface-800">
+    <div class="flex items-center justify-between px-4 py-3 bg-slate-50/50 border-b border-slate-200">
       <div class="flex items-center gap-6">
         
         <!-- View Controls -->
-        <div class="flex items-center gap-2 border-r border-surface-700 pr-6 mr-2">
-          <button @click="showInputPane = !showInputPane" :class="showInputPane ? 'text-emerald-400 bg-surface-800 border-surface-600 shadow-sm' : 'text-slate-500 border-transparent hover:text-emerald-300'" class="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg transition-all" title="Toggle Input Pane">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            <span class="text-xs font-semibold">Input</span>
+        <div class="flex items-center gap-2 border-r border-slate-300 pr-6 mr-2">
+          <button @click="showInputPane = !showInputPane" :class="showInputPane ? 'text-emerald-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-emerald-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Input Pane">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <span class="text-sm font-semibold">Input</span>
           </button>
-          <button @click="showTransformPane = !showTransformPane" :class="showTransformPane ? 'text-brand-400 bg-surface-800 border-surface-600 shadow-sm' : 'text-slate-500 border-transparent hover:text-brand-300'" class="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg transition-all" title="Toggle Transform Pane">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            <span class="text-xs font-semibold">Transform</span>
+          <button @click="showTransformPane = !showTransformPane" :class="showTransformPane ? 'text-brand-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-brand-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Transform Pane">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <span class="text-sm font-semibold">Transform</span>
           </button>
-          <button @click="showOutputPane = !showOutputPane" :class="showOutputPane ? 'text-purple-400 bg-surface-800 border-surface-600 shadow-sm' : 'text-slate-500 border-transparent hover:text-purple-300'" class="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg transition-all" title="Toggle Output Pane">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            <span class="text-xs font-semibold">Output</span>
+          <button @click="showOutputPane = !showOutputPane" :class="showOutputPane ? 'text-purple-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-purple-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Output Pane">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <span class="text-sm font-semibold">Output</span>
           </button>
         </div>
 
-        <span class="text-sm font-bold text-slate-300 uppercase tracking-widest flex items-center gap-2">
+        <span class="text-sm font-bold text-slate-700 uppercase tracking-widest flex items-center gap-2">
           <svg class="w-5 h-5 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
           SELECT AGENT HARNESS
         </span>
@@ -139,7 +142,7 @@
           <!-- Copilot -->
           <button @click="connectProvider('copilot')" title="GitHub Copilot"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
-                  :class="aiProvider === 'copilot' ? 'bg-slate-800 border-slate-500 text-white shadow-[0_0_15px_rgba(255,255,255,0.2)]' : 'bg-surface-900 border-surface-700 text-slate-500 hover:text-slate-300 hover:border-slate-600'">
+                  :class="aiProvider === 'copilot' ? 'bg-slate-800 border-slate-800 text-white shadow-md shadow-slate-500/30' : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200 hover:border-slate-400'">
             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
             <span class="font-bold text-sm hidden sm:inline">GitHub Copilot SDK</span>
             <div x-show="aiProvider === 'copilot' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
@@ -148,7 +151,7 @@
           <!-- Antigravity -->
           <button @click="connectProvider('antigravity')" title="Google Antigravity"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
-                  :class="aiProvider === 'antigravity' ? 'bg-blue-900/40 border-blue-500 text-blue-300 shadow-[0_0_15px_rgba(59,130,246,0.2)]' : 'bg-surface-900 border-surface-700 text-slate-500 hover:text-blue-300 hover:border-surface-600'">
+                  :class="aiProvider === 'antigravity' ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/30' : 'bg-blue-50 border-blue-300 text-blue-600 hover:bg-blue-100 hover:border-blue-400'">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
             <span class="font-bold text-sm hidden sm:inline">Antigravity</span>
             <div x-show="aiProvider === 'antigravity' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
@@ -157,7 +160,7 @@
           <!-- Claude -->
           <button @click="connectProvider('claude')" title="Anthropic Claude"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
-                  :class="aiProvider === 'claude' ? 'bg-orange-900/40 border-orange-500 text-orange-300 shadow-[0_0_15px_rgba(249,115,22,0.2)]' : 'bg-surface-900 border-surface-700 text-slate-500 hover:text-orange-300 hover:border-surface-600'">
+                  :class="aiProvider === 'claude' ? 'bg-orange-500 border-orange-500 text-white shadow-md shadow-orange-500/30' : 'bg-orange-50 border-orange-300 text-orange-600 hover:bg-orange-100 hover:border-orange-400'">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/></svg>
             <span class="font-bold text-sm hidden sm:inline">Claude Agent SDK</span>
             <div x-show="aiProvider === 'claude' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
@@ -166,10 +169,18 @@
           <!-- Codex -->
           <button @click="connectProvider('codex')" title="OpenAI Codex"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
-                  :class="aiProvider === 'codex' ? 'bg-purple-900/40 border-purple-500 text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'bg-surface-900 border-surface-700 text-slate-500 hover:text-purple-300 hover:border-surface-600'">
+                  :class="aiProvider === 'codex' ? 'bg-purple-600 border-purple-600 text-white shadow-md shadow-purple-500/30' : 'bg-purple-50 border-purple-300 text-purple-600 hover:bg-purple-100 hover:border-purple-400'">
             <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M21.928 11.607c-.202-.488-.635-.605-.928-.633V8c0-1.103-.897-2-2-2h-3.414l-2.293-2.293a.999.999 0 00-1.414 0L9.586 6H6c-1.103 0-2 .897-2 2v2.974c-.293.028-.726.145-.928.633-.298.718-.088 1.492.348 2.083.456.619 1.144.977 1.83.977h1.011c.21 2.651 2.378 4.795 5.044 4.981V20h3a1 1 0 001-1v-1.026a5.008 5.008 0 004.814-4.83h1.166c.686 0 1.374-.358 1.83-.977.436-.591.646-1.365.348-2.083H21.928zM12 16.643a4.015 4.015 0 01-3.95-3.643h7.9A4.015 4.015 0 0112 16.643z"/></svg>
             <span class="font-bold text-sm hidden sm:inline">Codex</span>
             <div x-show="aiProvider === 'codex' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
+          </button>
+          
+          <!-- Global Logout Button -->
+          <div x-show="isConnected()" class="h-6 w-px bg-slate-300 mx-1"></div>
+          <button x-show="isConnected()" @click="disconnectCurrentProvider()" title="Logout of current AI Provider"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-300 bg-red-50 text-red-600 hover:bg-red-100 hover:border-red-400 hover:shadow-sm transition-all duration-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+            <span class="font-bold text-sm hidden sm:inline">Logout</span>
           </button>
         </div>
       </div>
@@ -180,20 +191,48 @@
   <main class="flex-1 flex w-full min-h-0 overflow-hidden p-3 gap-3">
     
     <!-- Input Pane -->
-    <div x-show="showInputPane" class="flex-1 h-full flex flex-col bg-surface-900 border border-surface-700 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
-      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-surface-800 to-surface-900 border-b border-surface-700">
-        <span class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+    <div x-show="showInputPane" class="flex-1 h-full flex flex-col bg-white border border-slate-300 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
+      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-slate-100 to-white border-b border-slate-300">
+        <div class="flex items-center gap-2">
           <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
-          Input <span x-text="inputFormat"></span>
-        </span>
+          
+          <!-- Input Tabs -->
+          <div class="flex items-center space-x-1 border-r border-slate-300 pr-2 mr-1">
+            <template x-for="inp in inputs" :key="inp.id">
+              <div class="flex items-center group relative">
+                <button @click="switchInputTab(inp.id)" 
+                        :class="activeInputId === inp.id ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'" 
+                        class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-md transition-all" 
+                        x-text="inp.id"></button>
+                <button x-show="inputs.length > 1" @click.stop="removeInput(inp.id)" class="absolute -top-1.5 -right-1.5 hidden group-hover:flex w-4 h-4 bg-red-100 text-red-500 rounded-full items-center justify-center hover:bg-red-500 hover:text-white transition-colors text-xs font-bold shadow-sm" title="Remove Input">×</button>
+              </div>
+            </template>
+            <button @click="addInput()" class="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-emerald-500 hover:bg-emerald-100 transition-colors" title="Add Input Identifier">
+               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            </button>
+          </div>
+
+          <!-- Active Input Format -->
+          <div class="relative inline-block">
+            <select :value="inputs.find(i => i.id === activeInputId)?.format || 'JSON'" @change="changeActiveFormat($event.target.value)" class="appearance-none bg-emerald-50 text-emerald-700 border border-emerald-200 hover:border-emerald-300 hover:bg-emerald-100 focus:ring-2 focus:ring-emerald-500/30 focus:outline-none rounded-md pl-2 pr-6 py-0.5 text-xs font-extrabold uppercase tracking-widest cursor-pointer transition-all shadow-sm" title="Select Input Format">
+              <option value="JSON">JSON</option>
+              <option value="XML">XML</option>
+              <option value="CSV">CSV</option>
+              <option value="TXT">TXT</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-emerald-500">
+              <svg class="w-3.5 h-3.5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+            </div>
+          </div>
+        </div>
         <div class="flex gap-1">
-          <button @click="clearPane('input')" class="pane-btn text-slate-400 hover:text-red-400" title="Clear">
+          <button @click="clearPane('input')" class="pane-btn text-slate-600 hover:text-red-400" title="Clear">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
           </button>
-          <button @click="copyPane('input')" class="pane-btn text-slate-400 hover:text-brand-400" title="Copy">
+          <button @click="copyPane('input')" class="pane-btn text-slate-600 hover:text-brand-400" title="Copy">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
           </button>
-          <button @click="downloadPane('input', 'input.json')" class="pane-btn text-slate-400 hover:text-green-400" title="Download">
+          <button @click="downloadPane('input', 'input.json')" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           </button>
         </div>
@@ -204,20 +243,20 @@
     </div>
 
     <!-- Transform Pane -->
-    <div x-show="showTransformPane" class="flex-1 h-full flex flex-col bg-surface-900 border border-brand-500/50 rounded-xl overflow-hidden shadow-lg shadow-brand-500/10 transition-all duration-300">
-      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-brand-900/40 to-surface-900 border-b border-surface-700">
+    <div x-show="showTransformPane" class="flex-1 h-full flex flex-col bg-white border border-brand-500/50 rounded-xl overflow-hidden shadow-lg shadow-brand-500/10 transition-all duration-300">
+      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-brand-900/40 to-white border-b border-slate-300">
         <span class="text-xs font-bold text-brand-300 uppercase tracking-wider flex items-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
           DataWeave Script
         </span>
         <div class="flex gap-1">
-          <button @click="clearPane('transform')" class="pane-btn text-slate-400 hover:text-red-400" title="Clear">
+          <button @click="clearPane('transform')" class="pane-btn text-slate-600 hover:text-red-400" title="Clear">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
           </button>
-          <button @click="copyPane('transform')" class="pane-btn text-slate-400 hover:text-brand-400" title="Copy">
+          <button @click="copyPane('transform')" class="pane-btn text-slate-600 hover:text-brand-400" title="Copy">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
           </button>
-          <button @click="downloadPane('transform', 'transform.dwl')" class="pane-btn text-slate-400 hover:text-green-400" title="Download">
+          <button @click="downloadPane('transform', 'transform.dwl')" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           </button>
         </div>
@@ -228,20 +267,31 @@
     </div>
 
     <!-- Output Pane -->
-    <div x-show="showOutputPane" class="flex-1 h-full flex flex-col bg-surface-900 border border-surface-700 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
-      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-surface-800 to-surface-900 border-b border-surface-700">
-        <span class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+    <div x-show="showOutputPane" class="flex-1 h-full flex flex-col bg-white border border-slate-300 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
+      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-slate-100 to-white border-b border-slate-300">
+        <span class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
           <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
-          Output <span x-text="outputFormat"></span>
+          Output 
+          <div class="relative ml-2 inline-block">
+            <select x-model="outputFormat" class="appearance-none bg-purple-50 text-purple-700 border border-purple-200 hover:border-purple-300 hover:bg-purple-100 focus:ring-2 focus:ring-purple-500/30 focus:outline-none rounded-md pl-2 pr-6 py-0.5 text-xs font-extrabold uppercase tracking-widest cursor-pointer transition-all shadow-sm" title="Select Expected Output Format">
+              <option value="JSON">JSON</option>
+              <option value="XML">XML</option>
+              <option value="CSV">CSV</option>
+              <option value="TXT">TXT</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-purple-500">
+              <svg class="w-3.5 h-3.5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+            </div>
+          </div>
         </span>
         <div class="flex gap-1">
-          <button @click="clearPane('output')" class="pane-btn text-slate-400 hover:text-red-400" title="Clear">
+          <button @click="clearPane('output')" class="pane-btn text-slate-600 hover:text-red-400" title="Clear">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
           </button>
-          <button @click="copyPane('output')" class="pane-btn text-slate-400 hover:text-brand-400" title="Copy">
+          <button @click="copyPane('output')" class="pane-btn text-slate-600 hover:text-brand-400" title="Copy">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
           </button>
-          <button @click="downloadPane('output', 'output.json')" class="pane-btn text-slate-400 hover:text-green-400" title="Download">
+          <button @click="downloadPane('output', 'output.json')" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           </button>
         </div>
@@ -266,6 +316,37 @@
     <button @click="aiError = ''" class="ml-auto text-red-300 hover:text-white">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
     </button>
+  </div>
+
+  <!-- Add Input Modal -->
+  <div x-show="showAddInputModal" 
+       class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm"
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0"
+       x-transition:enter-end="opacity-100"
+       x-transition:leave="transition ease-in duration-150"
+       x-transition:leave-start="opacity-100"
+       x-transition:leave-end="opacity-0"
+       style="display: none;">
+    <div class="bg-white rounded-md shadow-2xl w-full max-w-[500px] overflow-hidden" @click.outside="cancelAddInput()">
+      <!-- Header -->
+      <div class="px-8 py-5 border-b border-slate-100">
+        <h2 class="text-[28px] font-extrabold text-slate-800 tracking-tight">Create new input</h2>
+      </div>
+      <!-- Body -->
+      <div class="px-8 py-6">
+        <div class="flex justify-between items-center mb-2">
+          <label class="text-sm text-slate-800 font-medium tracking-wide">Identifier</label>
+          <svg class="w-4 h-4 text-slate-800 cursor-help" title="The name of the new input, e.g. vars, attributes" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        </div>
+        <input type="text" id="newIdentifierInput" x-model="newInputIdentifier" @keydown.enter="confirmAddInput()" class="w-full bg-slate-100/50 border-l-[3px] border-l-slate-300 focus:border-l-brand-500 focus:ring-0 focus:outline-none px-4 py-3 text-slate-700 text-lg transition-colors" placeholder="e.g. vars, attributes">
+      </div>
+      <!-- Footer -->
+      <div class="px-8 py-4 flex justify-end gap-3">
+        <button @click="cancelAddInput()" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 rounded text-[15px] font-semibold transition-colors">Cancel</button>
+        <button @click="confirmAddInput()" :disabled="!newInputIdentifier.trim()" :class="!newInputIdentifier.trim() ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-[#f4f4f5] text-slate-800 hover:bg-[#e4e4e7] border border-[#e4e4e7] shadow-sm'" class="px-5 py-2.5 rounded text-[15px] font-semibold transition-all">Create</button>
+      </div>
+    </div>
   </div>
 
 </body>

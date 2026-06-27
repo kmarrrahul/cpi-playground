@@ -1,0 +1,22 @@
+meta {
+  name: Validate Codex API Key
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/auth/codex/validate
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "api_key": "{{OPENAI_API_KEY}}",
+    "auth_method": "openai"
+  }
+}
+
+docs {
+  Validate a Codex (OpenAI) API key.
+}

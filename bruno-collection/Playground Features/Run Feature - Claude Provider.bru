@@ -1,0 +1,62 @@
+meta {
+  name: Run Feature - Claude Provider
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{ANTHROPIC_OAUTH_TOKEN}}
+}
+
+body:json {
+  {
+      "provider": "claude_code",
+      "feature": "dw_generate_transform_from_expected",
+      "params": {
+          "prompt": "Transform",
+          "inputs": [
+              {
+                  "id": "payload",
+                  "format": "XML",
+                  "content": "<company>\n    <departments>\n        <department name=\"Engineering\">\n            <employee id=\"101\" role=\"Backend\">John Doe</employee>\n            <employee id=\"102\" role=\"Frontend\">Jane Smith</employee>\n        </department>\n        <department name=\"Marketing\">\n            <employee id=\"201\" role=\"SEO\">Bob Brown</employee>\n        </department>\n    </departments>\n</company>"
+              },
+              {
+                  "id": "vars",
+                  "format": "JSON",
+                  "content": "{\n\"tagline\" : {\"tag\": \"Go Beyond!\"}\n}"
+              }
+          ],
+          "transform_script": "%dw 2.0\noutput application/json\n---\npayload",
+          "expected_output": "{\n  \"company\": {\n    \"departments\": [\n      {\n        \"name\": \"Engineering\",\n        \"employees\": [\n          {\n            \"id\": 101,\n            \"role\": \"Backend\",\n            \"name\": \"John Doe\"\n          },\n          {\n            \"id\": 102,\n            \"role\": \"Frontend\",\n            \"name\": \"Jane Smith\"\n          }\n        ]\n      },\n      {\n        \"name\": \"Marketing\",\n        \"employees\": [\n          {\n            \"id\": 201,\n            \"role\": \"SEO\",\n            \"name\": \"Bob Brown\"\n          }\n        ]\n      }\n    ]\n  },\n  \"tag\": \"Go Beyond!\"\n}",
+          "output_format": "JSON",
+          "agent_auto_recover": "true"
+      },
+      "model": "claude-3-7-sonnet-20250219",
+      "reasoning_effort": "",
+      "enabled_skills": [],
+      "claude_auth_method": "anthropic",
+      "claude_bedrock_region": "us-east-1",
+      "claude_vertex_project": "",
+      "claude_vertex_region": "us-central1",
+      "claude_base_url": "",
+      "copilot_byok_type": "",
+      "copilot_byok_base_url": "",
+      "copilot_byok_wire_api": "responses",
+      "copilot_byok_api_key": "",
+      "codex_api_key": "",
+      "codex_auth_method": "openai",
+      "codex_bedrock_region": "us-east-1",
+      "codex_ollama_base_url": "http://localhost:11434/v1",
+      "app_session_key": "de0f17ee06c04728bb16928f2ce31f0b"
+  }
+}
+
+docs {
+  Run a Playground feature prompt via the Claude provider.
+}

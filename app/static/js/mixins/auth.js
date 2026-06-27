@@ -52,7 +52,7 @@ function authMixin() {
 
     // Codex auth
     codexApiKey: '',
-    codexAuthMethod: 'openai',
+    codexAuthMethod: 'chatgpt',
     codexBedrockAccessKeyId: '',
     codexBedrockSecretAccessKey: '',
     codexBedrockSessionToken: '',
@@ -113,10 +113,6 @@ function authMixin() {
         .then(r => r.ok ? r.json() : { available: false })
         .then(data => { this.oauthAvailable = !!data.available; })
         .catch(() => { this.oauthAvailable = false; });
-
-      // Load server config
-      this.loadServerConfig();
-
       // Load version info (no auth required)
       this.loadVersionInfo();
 
@@ -208,6 +204,15 @@ function authMixin() {
       return false;
     },
 
+    /** Disconnects the currently active AI provider */
+    disconnectCurrentProvider() {
+      if (this.aiProvider === 'copilot') this.disconnectCopilot();
+      else if (this.aiProvider === 'antigravity') this.disconnectAntigravity();
+      else if (this.aiProvider === 'cursor') this.disconnectCursor();
+      else if (this.aiProvider === 'claude') this.disconnectClaude();
+      else if (this.aiProvider === 'codex') this.disconnectCodex();
+    },
+
     /** Returns the active auth token for the current provider. */
     getActiveToken() {
       if (this.aiProvider === 'copilot') {
@@ -254,6 +259,13 @@ function authMixin() {
       } catch (err) {
         this.antigravityValidation = { loading: false, valid: false, error: err.message };
       }
+    },
+
+    disconnectAntigravity() {
+      this.antigravityApiKey = '';
+      this.antigravityConnected = false;
+      this.antigravityValidation = null;
+      console.log('[Playground] Disconnected Antigravity.');
     },
 
     /** Connect with Cursor (Cursor API key). */
@@ -454,12 +466,6 @@ function authMixin() {
       }
     },
 
-    async loadServerConfig() {
-      try {
-        const resp = await fetch('api/server-config');
-        if (resp.ok) this.serverConfig = await resp.json();
-      } catch { /* defaults remain false */ }
-    },
 
     async validateToken(type, tokenValue, url = '') {
       if (!tokenValue.trim()) return;
@@ -526,7 +532,11 @@ function authMixin() {
         const resp = await this._postEncrypted('api/models', body, activeToken);
         if (resp.ok) {
           const data = await resp.json();
-          this.availableModels = data.models || [];
+          let models = data.models || [];
+          if (models.length === 0 && this.aiProvider === 'copilot') {
+            models = [{ id: 'auto', name: 'Auto (Default)' }];
+          }
+          this.availableModels = models;
           if (this.availableModels.length > 0) {
             const ids = this.availableModels.map(m => m.id);
             if (this.aiProvider === 'antigravity') {
