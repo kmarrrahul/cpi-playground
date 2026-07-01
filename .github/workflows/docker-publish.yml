@@ -11,7 +11,7 @@ on:
       version:
         description: 'Version suffix (e.g., v1.0.0)'
         required: true
-        default: 'latest'
+        default: 'v1.0.0'
 
 env:
   DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
@@ -41,7 +41,7 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "VERSION=${{ github.ref_name }}" >> $GITHUB_ENV
           else
-            echo "VERSION=latest" >> $GITHUB_ENV
+            echo "VERSION=v1.0.0" >> $GITHUB_ENV
           fi
 
       - name: Build and Push Combined (multiple-harness)

@@ -2,13 +2,13 @@
 
 *If you found this project useful, please give it a ⭐️ to show your support!*
 
+**DataWeave AI Playground** is a dedicated AI Playground designed to autonomously generate, explain, and debug DataWeave 2.0 transformation scripts. It gives you a unified, web-based interface to utilize your existing AI **Subscriptions** through their respective developer SDKs (GitHub Copilot SDK, Google Antigravity, Claude Agent SDK, and Codex SDK).
+
+DataWeave AI Playground is built around the subscriptions you already pay for. If you have a GitHub Copilot license, you can connect the Github Copilot SDK. If you subscribe to Google AI Studio, you can use Antigravity. If you are a Cursor Pro user, connect the Cursor SDK. Have AWS Bedrock mode access or an Anthropic account? Connect Claude Agent directly. Already using a ChatGPT subscription, OpenAI, AWS Bedrock Mantle? Connect Codex.
+
 ![DataWeave AI Playground Interface](screenshots/Agentic_Dwl_pg_1_Transform.png)
 
-**DataWeave AI Playground** is a self-hosted, vendor-agnostic AI Playground template designed to autonomously generate, explain, and debug DataWeave 2.0 transformation scripts. It gives you a unified, web-based chat interface to orchestrate your local or remote workflows through various popular AI pair programmer SDKs available today: GitHub Copilot SDK, Google Antigravity, Cursor SDK, Claude Agent SDK, and Codex SDK.
-
-DataWeave AI Playground is built around your existing subscriptions. If you have a GitHub Copilot license, you can connect the Github Copilot SDK. If you subscribe to Google AI Studio, you can use Antigravity. If you are a Cursor Pro user, connect the Cursor SDK. Have AWS Bedrock access or an Anthropic account? Connect Claude Agent directly. Already using a ChatGPT subscription, OpenAI, AWS Bedrock Mantle or Ollama? Connect Codex. Use what you already pay for!
-
-By wrapping best-in-class agentic SDKs into a single backend, this template lets you seamlessly switch between AI providers without vendor lock-in. You bring your own credentials (BYOK), and the agent securely runs terminal commands, utilizes extensible Agent Skills, reads files, and writes code on your behalf in an ephemeral, isolated environment.
+By wrapping these best-in-class agentic SDKs into a single backend, you can seamlessly switch between AI providers. You bring your own credentials (BYOK), and the agent securely executes generated DataWeave scripts in an isolated background environment, compares the output with your expected results, and iteratively autocorrects its own code.
 
 ---
 
@@ -20,7 +20,7 @@ You can use your existing AI subscription to generate Dataweave scripts using ju
 - **Generate Transform from Prompt:** Have an input payload and a set of business rules? Describe your transformation in plain text, and the agent will build the script.
 - **Reverse Engineering (Generate Input):** Have a complex DataWeave script and its expected output, but lost the original input data? The agent can reverse-engineer the required input payload structure.
 - **Agent Auto-Recover Control:** You have full control. Toggle the agent's autonomous retry loop on or off directly from the UI to save context or execution time when working with massive payloads.
-- **Provider Agnostic:** Securely connect to your preferred AI provider (Google Antigravity, Claude Agent SDK, OpenAI Codex, GitHub Copilot) bringing your own keys (BYOK) directly in the browser session.
+- **Flexible AI Integration:** Securely connect to your preferred AI subscription (Google Antigravity, Claude Agent SDK, OpenAI Codex, GitHub Copilot) bringing your own keys (BYOK) directly in the browser session.
 
 ---
 
@@ -35,6 +35,9 @@ This application is built around a robust 3-pane interface that mirrors professi
 
 ### 🔌 Extensible Agent Skills
 The backend natively supports expanding the agent's capabilities via **Agent Skills**. The agent can be equipped with custom verification skills to run the generated DataWeave scripts locally, ensuring syntax correctness and validating the output before presenting it to the user.
+
+### 🤖 Headless API Execution (Beta)
+The playground's backend is fully decoupled from the frontend, meaning it supports headless execution via its REST APIs. You can programmatically trigger agentic script generation (`/api/run`) or execute pure DataWeave transformations (`/api/dataweave/transform`) directly from your CI/CD pipelines or automated workflows.
 
 ### 🧠 Deep Reasoning Integration
 Unlike standard chat interfaces, the DataWeave AI Playground exposes the underlying "thinking steps" and reasoning process of the agent. You can observe the AI analyzing your schemas, mapping fields, and identifying syntax patterns in real-time.
@@ -93,7 +96,7 @@ docker build -t dataweave-ai-playground:latest .
 To start the container locally (pass GitHub OAuth credentials via `-e` to enable GHCP SDK Github Oauth login):
 
 ```bash
-docker run -it --name dataweave-playground \
+docker run -it --name dataweave-ai-playground \
   -p 127.0.0.1:8080:8080 -p "[::1]:8080:8080" \
   -e GITHUB_OAUTH_CLIENT_ID="your_client_id" \
   -e GITHUB_OAUTH_CLIENT_SECRET="your_client_secret" \
