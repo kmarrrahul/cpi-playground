@@ -27,3 +27,8 @@ build/
 # Logs
 *.log
 harness-playground-template/
+
+anypoint-platform-ai-manager/
+Play.Infra/
+linkedin_post.md
+.codex-homes/

@@ -12,6 +12,9 @@ from ..github_auth import build_gh_env
 
 logger = logging.getLogger("infra-agent.codex")
 
+WORKSPACE_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CODEX_BASE_DIR = os.path.join(WORKSPACE_ROOT, ".codex-homes")
+
 def _token_key(token: str) -> str:
     return hashlib.sha256((token or "empty").encode()).hexdigest()[:16]
 
@@ -89,7 +92,7 @@ _LOGIN_STATUS = {}
 _LOGIN_CODEX_CONTEXTS = {}
 
 async def start_chatgpt_login(session_id: str):
-    codex_home = os.path.join(tempfile.gettempdir(), "infra-agent-skills", "codex-homes", str(session_id))
+    codex_home = os.path.join(CODEX_BASE_DIR, "codex-homes", str(session_id))
     os.makedirs(codex_home, exist_ok=True)
     env = dict(os.environ)
     env["CODEX_HOME"] = codex_home
@@ -165,7 +168,7 @@ async def run_feature(
         env["OPENAI_BASE_URL"] = ollama_base_url.rstrip("/") if ollama_base_url else "http://localhost:11434/v1"
         env["OPENAI_API_KEY"] = api_key or "ollama"
     elif auth_method == "chatgpt":
-        codex_home = os.path.join(tempfile.gettempdir(), "infra-agent-skills", "codex-homes", str(app_session_key or session_id))
+        codex_home = os.path.join(CODEX_BASE_DIR, "codex-homes", str(app_session_key or session_id))
         os.makedirs(codex_home, exist_ok=True)
         env["CODEX_HOME"] = codex_home
     else:
@@ -173,7 +176,7 @@ async def run_feature(
         
     cwd = None
     if session_id:
-        cwd = os.path.join(tempfile.gettempdir(), "infra-agent-skills", "active", str(session_id))
+        cwd = os.path.join(CODEX_BASE_DIR, "active", str(session_id))
         os.makedirs(cwd, exist_ok=True)
         
     codex_config = CodexConfig(cwd=cwd, env=env)
@@ -230,7 +233,7 @@ async def run_followup(
         env["OPENAI_BASE_URL"] = ollama_base_url.rstrip("/") if ollama_base_url else "http://localhost:11434/v1"
         env["OPENAI_API_KEY"] = api_key or "ollama"
     elif auth_method == "chatgpt":
-        codex_home = os.path.join(tempfile.gettempdir(), "infra-agent-skills", "codex-homes", str(app_session_key or session_id))
+        codex_home = os.path.join(CODEX_BASE_DIR, "codex-homes", str(app_session_key or session_id))
         os.makedirs(codex_home, exist_ok=True)
         env["CODEX_HOME"] = codex_home
     else:
@@ -238,7 +241,7 @@ async def run_followup(
         
     cwd = None
     if session_id:
-        cwd = os.path.join(tempfile.gettempdir(), "infra-agent-skills", "active", str(session_id))
+        cwd = os.path.join(CODEX_BASE_DIR, "active", str(session_id))
         os.makedirs(cwd, exist_ok=True)
         
     codex_config = CodexConfig(cwd=cwd, env=env)
