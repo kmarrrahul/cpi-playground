@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 import os
-import shutil
 import json
 import urllib.request
 import urllib.error
@@ -13,7 +12,7 @@ router = APIRouter()
 
 @router.get("/api/health")
 async def health():
-    return JSONResponse({"status": "ok", "service": "infra-agent"})
+    return JSONResponse({"status": "ok", "service": "cpi-playground"})
 
 
 @router.get("/api/version")
@@ -49,23 +48,9 @@ async def get_version():
     except Exception as exc:
         cli_version = f"error: {exc}"
 
-    dw_version = "not installed"
-    try:
-        import shutil
-        dw_path = shutil.which("dw")
-        if dw_path:
-            result = subprocess.run([dw_path, "--version"], capture_output=True, text=True, timeout=8)
-            raw = (result.stdout or result.stderr or "").strip()
-            # dw --version outputs e.g. "Command Line : V1.0.36\nRuntime : ..."
-            m = re.search(r'Command Line\s*:\s*(V?\d+\.\d+\.\d+)', raw)
-            dw_version = m.group(1) if m else raw.splitlines()[0]
-    except Exception as exc:
-        dw_version = f"error: {exc}"
-
     return JSONResponse({
         "sdk": {"installed": sdk_version},
         "cli": {"installed": cli_version, "path": cli_path},
-        "dw": {"installed": dw_version},
     })
 
 

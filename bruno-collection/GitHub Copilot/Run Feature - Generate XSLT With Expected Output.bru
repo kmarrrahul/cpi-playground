@@ -1,0 +1,67 @@
+meta {
+  name: Run Feature - Generate XSLT With Expected Output
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{COPILOT_GITHUB_TOKEN}}
+}
+
+body:json {
+  {
+    "provider": "copilot",
+    "feature": "cpi_generate_transform_from_expected",
+    "params": {
+      "transformation_type": "xslt",
+      "prompt": "Generate an XSLT 3.0 stylesheet that creates the expected result using the greeting String parameter, customer XML parameter, and Order payload.",
+      "inputs": [
+        {
+          "id": "payload",
+          "role": "payload",
+          "format": "XML",
+          "content": "<Order><id>ORD-2001</id></Order>"
+        },
+        {
+          "id": "greeting",
+          "role": "xsltParam",
+          "format": "TXT",
+          "content": "Hello CPI"
+        },
+        {
+          "id": "customer",
+          "role": "xsltParam",
+          "format": "XML",
+          "content": "<metadata><region>EMEA</region></metadata>"
+        }
+      ],
+      "expected_output": "<result><message>Hello CPI</message><orderId>ORD-2001</orderId><region>EMEA</region></result>",
+      "output_format": "XML"
+    },
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium"
+  }
+}
+
+tests {
+  test("Copilot generates XSLT from XML payload, String and XML params, and expected XML", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+    const generated = res.body
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)))
+      .map((event) => event.content || "")
+      .join("");
+    expect(generated).to.match(/<xsl:(stylesheet|transform)\b/);
+    expect(generated).to.match(/<xsl:param\b[^>]*name\s*=\s*["']greeting["']/);
+    expect(generated).to.match(/<xsl:param\b[^>]*name\s*=\s*["']customer["']/);
+  });
+}

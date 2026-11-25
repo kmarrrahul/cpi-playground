@@ -89,11 +89,11 @@ def _build_agent_config(
     # Determine which tools to enable based on feature
     if feature_id in (
         "playground", 
-        "dw_generate_transform_from_input", 
-        "dw_generate_transform_from_expected", 
-        "dw_generate_input_from_transform"
+        "cpi_generate_transform_from_input",
+        "cpi_generate_transform_from_expected",
+        "cpi_generate_input_from_transform"
     ):
-        # Full tool access for playground and DataWeave Playground features
+        # Full tool access for playground features
         capabilities = CapabilitiesConfig(
             enabled_tools=BuiltinTools.all_tools(),
         )
@@ -122,17 +122,17 @@ def _build_agent_config(
 
     if npx_path and feature_id in (
         "playground", 
-        "dw_generate_transform_from_input", 
-        "dw_generate_transform_from_expected", 
-        "dw_generate_input_from_transform"
+        "cpi_generate_transform_from_input",
+        "cpi_generate_transform_from_expected",
+        "cpi_generate_input_from_transform"
     ):
         pass # terraform MCP server package does not exist on npm
 
     if npx_path and feature_id in (
         "playground", 
-        "dw_generate_transform_from_input", 
-        "dw_generate_transform_from_expected", 
-        "dw_generate_input_from_transform"
+        "cpi_generate_transform_from_input",
+        "cpi_generate_transform_from_expected",
+        "cpi_generate_input_from_transform"
     ):
         import tempfile
         workspace = os.path.join(tempfile.gettempdir(), f"infra-agent-workspace-{session_key}")
@@ -147,9 +147,9 @@ def _build_agent_config(
 
     if not npx_path and feature_id in (
         "playground", 
-        "dw_generate_transform_from_input", 
-        "dw_generate_transform_from_expected", 
-        "dw_generate_input_from_transform"
+        "cpi_generate_transform_from_input",
+        "cpi_generate_transform_from_expected",
+        "cpi_generate_input_from_transform"
     ):
         logger.warning("npx not found — skipping MCP servers (terraform, filesystem). Install Node.js to enable them.")
 

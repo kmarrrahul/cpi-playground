@@ -17,7 +17,7 @@ auth:bearer {
 body:json {
   {
       "provider": "codex",
-      "feature": "dw_generate_transform_from_expected",
+      "feature": "cpi_generate_transform_from_expected",
       "params": {
           "prompt": "Transform",
           "inputs": [
@@ -32,7 +32,8 @@ body:json {
                   "content": "{\n\"tagline\" : {\"tag\": \"Go Beyond!\"}\n}"
               }
           ],
-          "transform_script": "%dw 2.0\noutput application/json\n---\npayload",
+          "transformation_type": "groovy",
+          "transform_script": "import com.sap.gateway.ip.core.customdev.util.Message;\n\ndef Message processData(Message message) {\n    def body = message.getBody(String.class);\n    message.setBody(body);\n    return message;\n}",
           "expected_output": "{\n  \"company\": {\n    \"departments\": [\n      {\n        \"name\": \"Engineering\",\n        \"employees\": [\n          {\n            \"id\": 101,\n            \"role\": \"Backend\",\n            \"name\": \"John Doe\"\n          },\n          {\n            \"id\": 102,\n            \"role\": \"Frontend\",\n            \"name\": \"Jane Smith\"\n          }\n        ]\n      },\n      {\n        \"name\": \"Marketing\",\n        \"employees\": [\n          {\n            \"id\": 201,\n            \"role\": \"SEO\",\n            \"name\": \"Bob Brown\"\n          }\n        ]\n      }\n    ]\n  },\n  \"tag\": \"Go Beyond!\"\n}",
           "output_format": "JSON",
           "agent_auto_recover": "true"

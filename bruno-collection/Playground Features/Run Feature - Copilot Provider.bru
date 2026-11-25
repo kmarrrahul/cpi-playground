@@ -17,23 +17,32 @@ auth:bearer {
 body:json {
   {
       "provider": "copilot",
-      "feature": "dw_generate_transform_from_expected",
+      "feature": "cpi_generate_transform_from_expected",
       "params": {
-          "prompt": "Transform",
+          "transformation_type": "groovy",
+          "prompt": "Create a Groovy pass-through transformation that leaves the input payload unchanged.",
           "inputs": [
               {
                   "id": "payload",
-                  "format": "XML",
-                  "content": "<company>\n    <departments>\n        <department name=\"Engineering\">\n            <employee id=\"101\" role=\"Backend\">John Doe</employee>\n            <employee id=\"102\" role=\"Frontend\">Jane Smith</employee>\n        </department>\n        <department name=\"Marketing\">\n            <employee id=\"201\" role=\"SEO\">Bob Brown</employee>\n        </department>\n    </departments>\n</company>"
+                  "role": "payload",
+                  "format": "JSON",
+                  "content": "{\"orderId\":\"ORD-1042\",\"status\":\"NEW\"}"
               },
               {
-                  "id": "vars",
+                  "id": "X-Source-System",
+                  "role": "headers",
+                  "format": "TXT",
+                  "content": "SAP-S4HANA"
+              },
+              {
+                  "id": "OrderCategory",
+                  "role": "exchangeProperties",
                   "format": "JSON",
-                  "content": "{\n\"tagline\" : {\"tag\": \"Go Beyond!\"}\n}"
+                  "content": "\"Standard\""
               }
           ],
-          "transform_script": "%dw 2.0\noutput application/json\n---\npayload",
-          "expected_output": "{\n  \"company\": {\n    \"departments\": [\n      {\n        \"name\": \"Engineering\",\n        \"employees\": [\n          {\n            \"id\": 101,\n            \"role\": \"Backend\",\n            \"name\": \"John Doe\"\n          },\n          {\n            \"id\": 102,\n            \"role\": \"Frontend\",\n            \"name\": \"Jane Smith\"\n          }\n        ]\n      },\n      {\n        \"name\": \"Marketing\",\n        \"employees\": [\n          {\n            \"id\": 201,\n            \"role\": \"SEO\",\n            \"name\": \"Bob Brown\"\n          }\n        ]\n      }\n    ]\n  },\n  \"tag\": \"Go Beyond!\"\n}",
+          "transform_script": "import com.sap.gateway.ip.core.customdev.util.Message;\n\ndef Message processData(Message message) {\n    def body = message.getBody(String.class);\n    message.setBody(body);\n    return message;\n}",
+          "expected_output": "{\"orderId\":\"ORD-1042\",\"status\":\"NEW\"}",
           "output_format": "JSON",
           "agent_auto_recover": "true"
       },
@@ -58,5 +67,13 @@ body:json {
 }
 
 docs {
-  Run a Playground feature prompt via the Copilot provider.
+  Ask GitHub Copilot to generate an SAP CPI Groovy transformation using JSON payload, header, and exchange-property inputs.
+}
+
+tests {
+  test("Copilot generated a transformation successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.be.a("string").and.to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+  });
 }

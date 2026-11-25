@@ -1,0 +1,124 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CPI editor input detection tests</title>
+<pre id="result">Pending</pre>
+<script src="../app/static/js/mixins/transformation.js"></script>
+<script>
+  async function checkDetection() {
+    const calls = [];
+    window.fetch = async (_, options) => {
+      calls.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ output: '<out/>' }) };
+    };
+    const editor = () => ({
+      value: '',
+      getValue() { return this.value; },
+      setValue(value) { this.value = value; this.change?.(); },
+      on(event, handler) { this.change = handler; },
+      setOption() {},
+    });
+    const input = editor(), transform = editor();
+    const editors = [input, transform, editor()];
+    window.CodeMirror = { fromTextArea: () => editors.shift() };
+    const mixin = transformationMixin();
+    mixin.$watch = () => {};
+    mixin.initTransformationEditor();
+    const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+    input.setValue('{"payload":"keep"}');
+    transform.setValue(`def processData(msg) { msg.getHeader('Region', String); return msg }`);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert(mixin.inputs.some(item => item.role === 'headers'), 'Editing Groovy should add the Headers tab without clicking Transform.');
+    assert(input.getValue() === '{"payload":"keep"}', 'Detection must keep the Groovy payload.');
+    mixin.switchInputTab('headers');
+    assert(input.getValue() === 'sample-Region', 'A detected header should have a starter value.');
+    input.setValue('EMEA');
+    assert(mixin.activeMetadataEntry().name === 'Region' && mixin.activeMetadataEntry().content === 'EMEA',
+      'Editing a selected header should populate only that entry.');
+    mixin.switchInputTab('payload');
+
+    mixin.setTransformationType('xslt');
+    input.setValue('<in/>');
+    const stylesheet = `<t:stylesheet xmlns:t="http://www.w3.org/1999/XSL/Transform" version="3.0">
+      <!-- <t:param name="comment"/> -->
+      <t:param select="'fallback'" name="region"/>
+      <t:param as="document-node()" name="q:extra" xmlns:q="urn:test"/>
+      <t:param name="payload"/>
+      <t:param name="compileOnly" static="yes"/>
+      <t:template match="/">
+        <t:param name="local"/>
+        <out/>
+      </t:template>
+    </t:stylesheet>`;
+    transform.setValue(stylesheet);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const params = mixin.inputs.filter(item => item.role === 'xsltParam');
+    assert(params.length === 3, 'Only the three top-level parameters should have tabs.');
+    assert(mixin.activeInputId === 'payload' && input.getValue() === '<in/>', 'Detection must not replace the XML payload.');
+    assert(params.some(item => item.id === 'Q{urn:test}extra' && item.label === 'q:extra' &&
+      item.format === 'XML' && item.content === '<sample/>'),
+      'A scoped QName and a document parameter should retain their name and start with XML.');
+    assert(params.some(item => item.id === 'Q{}payload' && mixin.getInputLabel(item) === 'payload (param)'),
+      'A stylesheet parameter named payload needs a distinct tab.');
+
+    mixin.switchInputTab('region');
+    assert(input.getValue() === 'fallback', 'A literal stylesheet default should seed the editor.');
+    await mixin.executeTransform();
+    assert(calls[0].inputs.length === 3 && !calls[0].inputs.some(item => item.id === 'region'),
+      'Untouched defaults should remain in effect, while parameters without defaults are sent with sample values.');
+    assert(calls[0].inputs.some(item => item.id === 'Q{}payload' && item.content === 'sample-payload'),
+      'A detected string parameter without a default should be sent with a sample value.');
+    input.setValue('changed region');
+    mixin.switchInputTab('Q{urn:test}extra');
+    input.setValue('<extra/>');
+    mixin.inputs.push({ id: 'manual', role: 'xsltParam', format: 'TXT', content: 'manual value' });
+    transform.setValue('<t:stylesheet');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert(mixin.activeInputId === 'Q{urn:test}extra', 'An incomplete stylesheet should not remove inputs.');
+    transform.setValue(stylesheet.replace('q:extra', 'q:newParam').replace("'fallback'", "'updated'"));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert(mixin.activeInputId === 'payload' && input.getValue() === '<in/>',
+      'Removing the selected parameter should restore the payload editor.');
+    await mixin.executeTransform();
+    assert(!calls[1].inputs.some(item => item.id === 'Q{urn:test}extra'), 'Stale parameters should not be sent.');
+    assert(calls[1].inputs.some(item => item.id === 'Q{urn:test}newParam' && item.content === '<sample/>'),
+      'The replacement parameter should be seeded and sent.');
+    assert(calls[1].inputs.some(item => item.id === 'region' && item.content === 'changed region'),
+      'Edits to surviving parameters should override defaults.');
+    assert(calls[1].inputs.some(item => item.id === 'manual' && item.content === 'manual value'),
+      'Manually added parameters should survive script edits.');
+    mixin.setTransformationType('groovy');
+    assert(input.getValue() === '{"payload":"keep"}' && mixin.inputs.some(item => item.role === 'headers'),
+      'Switching modes should restore Groovy inputs.');
+
+    const traceStylesheet = `<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+      <xsl:param name="region" select="'default'"/>
+      <xsl:template match="/"><out/></xsl:template>
+    </xsl:stylesheet>`;
+    const importError = mixin.importCapturedContext({
+      transformationType: 'xslt',
+      script: traceStylesheet,
+      payload: { format: 'XML', content: '<order><id>ORD-7</id></order>' },
+      xsltParams: [{ name: 'region', format: 'TXT', content: 'APAC' }],
+    });
+    assert(!importError && mixin.getInputCount('xsltParam') === 1,
+      'An imported stylesheet parameter should be detected.');
+    assert(input.getValue() === '<order><id>ORD-7</id></order>',
+      'Importing XSLT context should preload the XML payload.');
+    mixin.switchInputRole('xsltParam');
+    assert(input.getValue() === 'APAC', 'The trace value should replace the stylesheet default.');
+    await mixin.executeTransform();
+    assert(calls.at(-1).inputs.some(item => item.id === 'region' && item.content === 'APAC'),
+      'The imported XSLT parameter should be sent instead of its stylesheet default.');
+
+    transform.setValue(traceStylesheet.replace("'default'", "'changed-default'"));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert(input.getValue() === 'APAC',
+      'Changing an XSLT default should not overwrite an imported trace value.');
+  }
+  checkDetection().then(() => {
+    document.getElementById('result').textContent = 'PASS';
+  }, error => {
+    document.getElementById('result').textContent = 'FAIL: ' + error.message;
+  });
+</script>

@@ -1,7 +1,7 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: dataweave-ai-playground-ing
+  name: cpi-playground-ing
   namespace: agent
   annotations:
     nginx.ingress.kubernetes.io/use-regex: "true"
@@ -11,16 +11,16 @@ spec:
   ingressClassName: ingress-nginx
   tls:
     - hosts:
-        - dataweave-ai-playground.example.com
-      secretName: dataweave-ai-playground-tls
+        - cpi-playground.example.com
+      secretName: cpi-playground-tls
   rules:
-    - host: dataweave-ai-playground.example.com
+    - host: cpi-playground.example.com
       http:
         paths:
-          - path: /agents/dataweave-ai-playground(/|$)(.*)
+          - path: /agents/cpi-playground(/|$)(.*)
             pathType: ImplementationSpecific
             backend:
               service:
-                name: dataweave-ai-playground
+                name: cpi-playground
                 port:
                   number: 80

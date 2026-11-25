@@ -62,11 +62,16 @@ try:
 except ImportError:
     codex_service = None
 
-from .core.prompts import playground, dw_generate_transform_from_input, dw_generate_transform_from_expected, dw_generate_input_from_transform
+from .core.prompts import (
+    playground,
+    cpi_generate_transform_from_input,
+    cpi_generate_transform_from_expected,
+    cpi_generate_input_from_transform,
+)
 
 _PROMPT_BUILDERS: dict[str, object] = {
     "playground": lambda params, diag: playground(params.get("prompt", ""), diag),
-    "dw_generate_transform_from_input": dw_generate_transform_from_input,
-    "dw_generate_transform_from_expected": dw_generate_transform_from_expected,
-    "dw_generate_input_from_transform": dw_generate_input_from_transform,
+    "cpi_generate_transform_from_input": cpi_generate_transform_from_input,
+    "cpi_generate_transform_from_expected": cpi_generate_transform_from_expected,
+    "cpi_generate_input_from_transform": cpi_generate_input_from_transform,
 }

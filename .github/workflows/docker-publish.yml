@@ -16,7 +16,7 @@ on:
 env:
   DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
   DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-  REPO: kmarrrahul/dataweave-ai-playground
+  REPO: kmarrrahul/cpi-playground
 
 jobs:
   build-and-push:

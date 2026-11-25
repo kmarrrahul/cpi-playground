@@ -1,4 +1,4 @@
-# Contributing to DataWeave AI Playground
+# Contributing to CPI Playground
 
 First off, thank you for considering contributing! It's people like you that make this playground a great starting point for the community.
 
@@ -7,8 +7,8 @@ First off, thank you for considering contributing! It's people like you that mak
 1. **Fork & Clone**
    Fork the repository on GitHub, then clone your fork locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/dataweave-ai-playground.git
-   cd dataweave-ai-playground
+   git clone https://github.com/YOUR_USERNAME/cpi-playground.git
+   cd cpi-playground
    ```
 
 2. **Create a Virtual Environment (Optional)** 

@@ -11,18 +11,18 @@ post {
 }
 
 auth:bearer {
-  token: {{GEMINI_API_KEY}}
+  token: {{COPILOT_GITHUB_TOKEN}}
 }
 
 body:json {
   {
-    "provider": "antigravity"
+    "provider": "copilot"
   }
 }
 
 docs {
-  List available LLM models from the configured provider.
-  Requires a valid token (e.g. GEMINI_API_KEY) and the provider specified in the body.
+  List available GitHub Copilot models.
+  Requires a valid COPILOT_GITHUB_TOKEN.
   
   Example Body for Antigravity:
   {
@@ -33,6 +33,14 @@ docs {
   {
     "provider": "copilot"
   }
+}
+
+tests {
+  test("Copilot model list is returned", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.models).to.be.an("array").that.is.not.empty;
+    expect(res.body.models[0]).to.have.property("id");
+  });
 }
 
 example {

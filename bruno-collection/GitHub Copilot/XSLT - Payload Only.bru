@@ -1,0 +1,35 @@
+meta {
+  name: XSLT - Payload Only
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/cpi/transform
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "transformation_type": "xslt",
+    "transform_script": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">\n  <xsl:template match=\"@* | node()\">\n    <xsl:copy>\n      <xsl:apply-templates select=\"@* | node()\"/>\n    </xsl:copy>\n  </xsl:template>\n</xsl:stylesheet>",
+    "inputs": [
+      {
+        "id": "payload",
+        "role": "payload",
+        "format": "XML",
+        "content": "<Order><id>ORD-2001</id><status>NEW</status></Order>"
+      }
+    ]
+  }
+}
+
+tests {
+  test("XSLT passes the XML payload through without parameters", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.output).to.include("<Order>");
+    expect(res.body.output).to.include("<id>ORD-2001</id>");
+    expect(res.body.output).to.include("<status>NEW</status>");
+  });
+}

@@ -61,17 +61,17 @@
               <span class="text-xs uppercase font-extrabold text-slate-800 tracking-wider">AI Task Target</span>
               
               <label class="flex items-start gap-2.5 cursor-pointer group">
-                <input type="radio" x-model="aiTaskType" value="dw_generate_transform_from_input" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-white border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
-                <span class="text-sm font-bold text-slate-800 group-hover:text-brand-600 transition-colors leading-snug">Generate Transformation Script using INPUT payload</span>
+                <input type="radio" x-model="aiTaskType" value="cpi_generate_transform_from_input" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-white border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
+                <span class="text-sm font-bold text-slate-800 group-hover:text-brand-600 transition-colors leading-snug">Generate Transformation Script using <span x-text="transformationType === 'xslt' ? 'XML Payload + XSLT Parameters' : 'Payload + Headers / Exchange Properties'"></span></span>
               </label>
 
               <label class="flex items-start gap-2.5 cursor-pointer group">
-                <input type="radio" x-model="aiTaskType" value="dw_generate_transform_from_expected" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-white border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
+                <input type="radio" x-model="aiTaskType" value="cpi_generate_transform_from_expected" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-white border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
                 <span class="text-sm font-bold text-slate-800 group-hover:text-brand-600 transition-colors leading-snug">Generate Transformation Script using INPUT + Expected OUTPUT</span>
               </label>
 
               <label class="flex items-start gap-2.5 cursor-pointer group">
-                <input type="radio" x-model="aiTaskType" value="dw_generate_input_from_transform" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-white border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
+                <input type="radio" x-model="aiTaskType" value="cpi_generate_input_from_transform" @change="currentSessionId = null; thinkingSteps = []" class="mt-0.5 shrink-0 w-3.5 h-3.5 text-brand-500 bg-white border-surface-500 focus:ring-brand-500 focus:ring-offset-surface-800 cursor-pointer">
                 <span class="text-sm font-bold text-slate-800 group-hover:text-brand-600 transition-colors leading-snug">Generate INPUT payload using Script + Expected OUTPUT</span>
               </label>
             </div>
@@ -131,14 +131,13 @@
               <input type="checkbox" id="autoRunTransform" x-model="autoRunTransform" class="rounded border-slate-400 bg-white text-brand-500 focus:ring-brand-500 cursor-pointer">
               <label for="autoRunTransform" class="text-xs text-slate-700 cursor-pointer select-none">Auto-run Transform after generation</label>
             </div>
-            <div class="flex items-center gap-2" x-show="aiTaskType === 'dw_generate_transform_from_expected'" x-transition>
+            <div class="flex items-center gap-2" x-show="aiTaskType === 'cpi_generate_transform_from_expected'" x-transition>
               <input type="checkbox" id="agentAutoRecover" x-model="agentAutoRecover" class="rounded border-slate-400 bg-white text-brand-500 focus:ring-brand-500 cursor-pointer">
               <label for="agentAutoRecover" class="text-xs text-slate-700 cursor-pointer select-none" title="Agent will test the generated script and auto-retry up to 3 times if output mismatches.">Agent Auto Recover (Test, Compare & Retry)</label>
             </div>
           </div>
 
-          <button @click="submitAiPrompt" :disabled="isAiLoading || !aiPrompt.trim() || dwVersion === 'not installed'"
-                  :title="dwVersion === 'not installed' ? 'DataWeave CLI (dw) is required to generate and test scripts. Please install it in your system PATH.' : ''"
+          <button @click="submitAiPrompt" :disabled="isAiLoading || isExecuting || !aiPrompt.trim()"
                   class="w-full mt-2 py-2 px-4 bg-brand-600 hover:bg-brand-500 disabled:bg-slate-200 disabled:text-slate-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-brand-500/20 disabled:cursor-not-allowed">
             <span x-show="!isAiLoading" x-text="thinkingSteps.length > 0 ? 'Send Reply' : 'Generate'"></span>
             <span x-show="isAiLoading">Working...</span>

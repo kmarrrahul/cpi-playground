@@ -27,3 +27,11 @@ docs {
   Returns validation result with user info on success,
   or an error message if the token is invalid/expired.
 }
+
+tests {
+  test("GitHub Copilot token is valid", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.valid).to.equal(true);
+    expect(res.body.user).to.be.a("string").and.not.empty;
+  });
+}

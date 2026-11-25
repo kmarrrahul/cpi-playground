@@ -14,6 +14,9 @@ k8s/*
 # Local Dev/Testing
 tests/
 README.md
+runner/*
+!runner/CpiRunner.java
+!runner/groovy-runner.jar
 
 # Environments
 .env

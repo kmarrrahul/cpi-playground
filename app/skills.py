@@ -6,7 +6,7 @@ import zipfile
 import uuid
 
 # Base storage paths
-STORAGE_ROOT = os.path.join(tempfile.gettempdir(), "infra-agent-skills")
+STORAGE_ROOT = os.path.join(tempfile.gettempdir(), "cpi-playground-skills")
 BUNDLED_SKILLS_DIR = os.path.join(STORAGE_ROOT, "bundled")
 USER_SKILLS_DIR = os.path.join(STORAGE_ROOT, "user-uploaded")
 ACTIVE_SKILLS_DIR = os.path.join(STORAGE_ROOT, "active")

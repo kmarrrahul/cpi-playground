@@ -1,25 +1,42 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: dataweave-ai-playground
+  name: cpi-playground
   namespace: agent
   labels:
-    app: dataweave-ai-playground
+    app: cpi-playground
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: dataweave-ai-playground
+      app: cpi-playground
   template:
     metadata:
       labels:
-        app: dataweave-ai-playground
+        app: cpi-playground
     spec:
-      containers:
-        - name: dataweave-ai-playground
-          image: registry.example.com/test/dataweave-ai-playground:1.0.4
+      serviceAccountName: agent-sa
+      securityContext:
+        fsGroup: 65532
+      initContainers:
+        - name: create-runner-token
+          image: registry.example.com/test/cpi-playground:1.0.0
           imagePullPolicy: IfNotPresent
-          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+          command: ["python", "-c"]
+          args:
+            - "from pathlib import Path; import secrets; p=Path('/run/cpi-playground/runner-token'); p.write_text(secrets.token_urlsafe(32)); p.chmod(0o444)"
+          volumeMounts:
+            - name: runner-runtime
+              mountPath: /run/cpi-playground
+      containers:
+        - name: cpi-playground
+          image: registry.example.com/test/cpi-playground:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              export CPI_RUNNER_TOKEN="$(cat /run/cpi-playground/runner-token)"
+              exec uvicorn app.main:app --host 0.0.0.0 --port 8080
           ports:
             - containerPort: 8080
               name: http
@@ -45,7 +62,9 @@ spec:
           env:
             # ── Base path for ingress sub-path routing ────────────────────
             - name: BASE_PATH
-              value: "/agents/dataweave-ai-playground/"
+              value: "/agents/cpi-playground/"
+            - name: CPI_RUNNER_URL
+              value: "http://127.0.0.1:8081/api/cpi/transform"
             # ── Copilot CLI ───────────────────────────────────────────────
             # COPILOT_GITHUB_TOKEN is intentionally omitted: users provide it
             # via the web UI (Bring Your Own PAT).
@@ -61,29 +80,83 @@ spec:
             - name: GITHUB_OAUTH_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: dataweave-ai-playground-credentials
+                  name: cpi-playground-secrets
                   key: github-oauth-client-id
             - name: GITHUB_OAUTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: dataweave-ai-playground-credentials
+                  name: cpi-playground-secrets
                   key: github-oauth-client-secret
             - name: GITHUB_OAUTH_REDIRECT_URI
-              value: "https://dataweave-ai-playground.example.com/api/oauth/callback"
+              value: "https://cpi-playground.example.com/agents/cpi-playground/api/oauth/callback"
             # ── GitHub CLI (gh) ───────────────────────────────────────────
-            - name: GH_TOKEN_CLI
-              valueFrom:
-                secretKeyRef:
-                  name: dataweave-ai-playground-credentials
-                  key: gh-token-cli
-                  optional: true
             - name: GH_CLI_HOSTNAME
               value: "github.com"
             - name: GH_NO_UPDATE_NOTIFIER
               value: "1"
             - name: GH_PROMPT_DISABLED
               value: "1"
+          volumeMounts:
+            - name: runner-runtime
+              mountPath: /run/cpi-playground
+              readOnly: true
+        - name: cpi-runner
+          image: registry.example.com/test/cpi-playground:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              export CPI_RUNNER_TOKEN="$(cat /run/cpi-playground/runner-token)"
+              exec uvicorn app.routers.transformation:runner_app --host 127.0.0.1 --port 8081
+          ports:
+            - containerPort: 8081
+              name: runner
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+            requests:
+              cpu: 200m
+              memory: 512Mi
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2)"
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2)"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          env:
+            - name: CPI_RUNNER_MODE
+              value: "local"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: runner-runtime
+              mountPath: /run/cpi-playground
+              readOnly: true
+            - name: runner-tmp
+              mountPath: /tmp
+      volumes:
+        - name: runner-runtime
+          emptyDir: {}
+        - name: runner-tmp
+          emptyDir:
+            sizeLimit: 256Mi
       dnsPolicy: ClusterFirst
       restartPolicy: Always
-      serviceAccount: agent-sa
-      serviceAccountName: agent-sa

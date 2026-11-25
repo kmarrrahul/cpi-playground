@@ -1,0 +1,76 @@
+meta {
+  name: Groovy - Java and Metadata Formats
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/cpi/transform
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "transformation_type": "groovy",
+    "transform_script": "import com.sap.gateway.ip.core.customdev.util.Message\nimport groovy.json.JsonSlurper\n\ndef Message processData(Message message) {\n    def slurper = new JsonSlurper()\n    def body = message.getBody()\n    assert body instanceof Map && body.items instanceof List && body.items[0].sku == 'A'\n    assert message.getHeaders().JsonHeader instanceof String\n    assert slurper.parseText(message.getHeaders().JsonHeader).source == 'CPI'\n    assert message.getHeaders().JavaHeader instanceof Map\n    assert message.getHeaders().JavaHeader.flags instanceof List\n    assert message.getProperty('JsonObject') instanceof String\n    assert slurper.parseText(message.getProperty('JsonObject')).count == 2\n    assert message.getProperty('JavaObject') instanceof Map\n    assert message.getProperty('JavaObject').id == 'Q-100'\n    return message\n}",
+    "inputs": [
+      {
+        "id": "payload",
+        "role": "payload",
+        "format": "JAVA",
+        "content": "{\"items\":[{\"sku\":\"A\"}]}"
+      },
+      {
+        "id": "headers",
+        "role": "headers",
+        "format": "JSON",
+        "content": "{\"JsonHeader\":\"{\\\"source\\\":\\\"CPI\\\"}\",\"XmlHeader\":\"<region/>\",\"JavaHeader\":{\"flags\":[\"validated\"]}}",
+        "formats": {
+          "JsonHeader": "JSON",
+          "XmlHeader": "XML",
+          "JavaHeader": "JAVA"
+        }
+      },
+      {
+        "id": "exchangeProperties",
+        "role": "exchangeProperties",
+        "format": "JSON",
+        "content": "{\"JsonObject\":\"{\\\"count\\\":2}\",\"XmlText\":\"<quote/>\",\"JavaObject\":{\"id\":\"Q-100\"}}",
+        "formats": {
+          "JsonObject": "JSON",
+          "XmlText": "XML",
+          "JavaObject": "JAVA"
+        }
+      }
+    ]
+  }
+}
+
+tests {
+  test("Groovy pass-through reports payload and per-entry formats", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.output).to.equal("{\"items\":[{\"sku\":\"A\"}]}");
+    expect(res.body.outputFormat).to.equal("JAVA");
+    expect(res.body.headers).to.eql({
+      JsonHeader: '{"source":"CPI"}',
+      XmlHeader: "<region/>",
+      JavaHeader: { flags: ["validated"] }
+    });
+    expect(res.body.headerFormats).to.eql({
+      JsonHeader: "JSON",
+      XmlHeader: "XML",
+      JavaHeader: "JAVA"
+    });
+    expect(res.body.exchangeProperties).to.eql({
+      JsonObject: '{"count":2}',
+      XmlText: "<quote/>",
+      JavaObject: { id: "Q-100" }
+    });
+    expect(res.body.exchangePropertyFormats).to.eql({
+      JsonObject: "JSON",
+      XmlText: "XML",
+      JavaObject: "JAVA"
+    });
+  });
+}

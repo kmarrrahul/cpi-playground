@@ -1,0 +1,47 @@
+meta {
+  name: Run Feature - Generate XSLT Payload Only
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{COPILOT_GITHUB_TOKEN}}
+}
+
+body:json {
+  {
+    "provider": "copilot",
+    "feature": "cpi_generate_transform_from_expected",
+    "params": {
+      "transformation_type": "xslt",
+      "prompt": "Generate an XSLT 3.0 stylesheet that maps the Order payload to the expected result. Do not declare or use XSLT parameters.",
+      "inputs": [
+        {
+          "id": "payload",
+          "role": "payload",
+          "format": "XML",
+          "content": "<Order><id>ORD-2001</id><status>NEW</status></Order>"
+        }
+      ],
+      "expected_output": "<result><orderId>ORD-2001</orderId><status>NEW</status></result>",
+      "output_format": "XML"
+    },
+    "model": "auto",
+    "reasoning_effort": ""
+  }
+}
+
+tests {
+  test("Copilot generates XSLT from payload and expected output only", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+    expect(res.body).to.match(/<xsl:(stylesheet|transform)\b/);
+  });
+}

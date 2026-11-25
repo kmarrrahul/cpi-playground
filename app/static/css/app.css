@@ -270,3 +270,10 @@ body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
 ::-webkit-scrollbar-track { background: #f8fafc; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: #2563eb; }
+
+/* Keep CodeMirror gutters light even when a previous dark editor theme was cached. */
+.CodeMirror-gutters {
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+}
+.CodeMirror-linenumber { color: #64748b; }

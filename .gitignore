@@ -32,3 +32,4 @@ anypoint-platform-ai-manager/
 Play.Infra/
 linkedin_post.md
 .codex-homes/
+runner/*.class

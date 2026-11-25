@@ -1,0 +1,66 @@
+meta {
+  name: Run Feature - Generate Groovy With Expected Metadata
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{COPILOT_GITHUB_TOKEN}}
+}
+
+body:json {
+  {
+    "provider": "copilot",
+    "feature": "cpi_generate_transform_from_expected",
+    "params": {
+      "transformation_type": "groovy",
+      "prompt": "Generate the transformation from the input and expected output.",
+      "inputs": [
+        {
+          "id": "payload",
+          "role": "payload",
+          "format": "JSON",
+          "content": "{\"message\":\"Hello World\"}"
+        },
+        {
+          "id": "exchangeProperties",
+          "role": "exchangeProperties",
+          "format": "JSON",
+          "content": "{\"OrderID\":\"sample-OrderID\"}"
+        }
+      ],
+      "expected_output": "{\"message\":\"Hello World\"}",
+      "expected_exchange_properties": {
+        "OrderStatus": "Processed_sample-OrderID"
+      },
+      "output_format": "JSON"
+    },
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium"
+  }
+}
+
+tests {
+  test("Copilot derives expected exchange metadata from runtime input metadata", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+    const generated = res.body
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)))
+      .map((event) => event.content || "")
+      .join("");
+    expect(generated).to.match(/message\.getProperty\s*\(\s*["']OrderID["']\s*\)/);
+    expect(generated).to.match(
+      /message\.setProperty\s*\(\s*["']OrderStatus["']\s*,[^;]*message\.getProperty\s*\(\s*["']OrderID["']\s*\)/
+    );
+    expect(generated).not.to.include("Processed_sample-OrderID");
+  });
+}

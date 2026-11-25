@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="{{ base_path }}" />
-  <title>DataWeave AI Playground</title>
+  <title>CPI Playground</title>
+  {% if legacy_import %}
+  <script src="static/js/lib/legacy-trace-import.js"></script>
+  {% endif %}
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -97,11 +100,11 @@
   <script src="static/js/lib/streaming.js?v=2"></script>
   <script src="static/js/mixins/auth.js?v=2"></script>
   <script src="static/js/mixins/skills.js?v=2"></script>
-  <script src="static/js/mixins/dataweave.js?v=2"></script>
+  <script src="static/js/mixins/transformation.js?v=9"></script>
   <script>window.APP_SESSION_KEY = "{{ encryption_key }}";</script>
   <script src="static/js/app.js?v=2"></script>
 
-  <link rel="stylesheet" href="static/css/app.css" />
+  <link rel="stylesheet" href="static/css/app.css?v=2" />
 </head>
 
 <body class="bg-slate-50 text-slate-900 h-screen overflow-hidden flex flex-col antialiased"
@@ -124,7 +127,7 @@
           </button>
           <button @click="showTransformPane = !showTransformPane" :class="showTransformPane ? 'text-brand-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-brand-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Transform Pane">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            <span class="text-sm font-semibold">Transform</span>
+            <span class="text-sm font-semibold">Transformation</span>
           </button>
           <button @click="showOutputPane = !showOutputPane" :class="showOutputPane ? 'text-purple-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-purple-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Output Pane">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -148,6 +151,7 @@
             <div x-show="aiProvider === 'copilot' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
           </button>
           
+          {% if enable_antigravity %}
           <!-- Antigravity -->
           <button @click="connectProvider('antigravity')" title="Google Antigravity"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
@@ -156,7 +160,9 @@
             <span class="font-bold text-sm hidden sm:inline">Antigravity</span>
             <div x-show="aiProvider === 'antigravity' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
           </button>
+          {% endif %}
           
+          {% if enable_claude %}
           <!-- Claude -->
           <button @click="connectProvider('claude')" title="Anthropic Claude"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
@@ -165,7 +171,9 @@
             <span class="font-bold text-sm hidden sm:inline">Claude Agent SDK</span>
             <div x-show="aiProvider === 'claude' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
           </button>
+          {% endif %}
           
+          {% if enable_codex %}
           <!-- Codex -->
           <button @click="connectProvider('codex')" title="OpenAI Codex"
                   class="flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-xl"
@@ -174,6 +182,7 @@
             <span class="font-bold text-sm hidden sm:inline">Codex</span>
             <div x-show="aiProvider === 'codex' && isConnected()" class="w-2 h-2 rounded-full bg-green-400 ml-1 shadow-[0_0_5px_#4ade80]"></div>
           </button>
+          {% endif %}
           
           <!-- Global Logout Button -->
           <div x-show="isConnected()" class="h-6 w-px bg-slate-300 mx-1"></div>
@@ -193,50 +202,127 @@
     <!-- Input Pane -->
     <div x-show="showInputPane" class="flex-1 h-full flex flex-col bg-white border border-slate-300 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
       <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-slate-100 to-white border-b border-slate-300">
-        <div class="flex items-center gap-2">
+        <div class="flex min-w-0 items-center gap-2">
           <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
           
-          <!-- Input Tabs -->
-          <div class="flex items-center space-x-1 border-r border-slate-300 pr-2 mr-1">
-            <template x-for="inp in inputs" :key="inp.id">
-              <div class="flex items-center group relative">
-                <button @click="switchInputTab(inp.id)" 
-                        :class="activeInputId === inp.id ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'" 
-                        class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-md transition-all" 
-                        x-text="inp.id"></button>
-                <button x-show="inputs.length > 1" @click.stop="removeInput(inp.id)" class="absolute -top-1.5 -right-1.5 hidden group-hover:flex w-4 h-4 bg-red-100 text-red-500 rounded-full items-center justify-center hover:bg-red-500 hover:text-white transition-colors text-xs font-bold shadow-sm" title="Remove Input">×</button>
-              </div>
-            </template>
-            <button @click="addInput()" class="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-emerald-500 hover:bg-emerald-100 transition-colors" title="Add Input Identifier">
-               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          <!-- Groovy Input Tabs -->
+          <div x-show="transformationType === 'groovy'" class="flex min-w-0 items-center gap-1 border-r border-slate-300 py-1 pr-2 mr-1">
+            <button @click="switchInputRole('payload')"
+                    :class="activeInput()?.role === 'payload' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'"
+                    class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all"
+                    aria-label="Input payload">Payload</button>
+            <button @click="switchInputRole('headers')"
+                    :class="activeInput()?.role === 'headers' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'"
+                    class="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all"
+                    aria-label="Input headers">
+              Headers
+              <span x-show="getInputCount('headers') > 0" x-text="getInputCount('headers')"
+                    class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] leading-none text-emerald-700"
+                    :title="`${getInputCount('headers')} configured headers`"></span>
+            </button>
+            <button @click="switchInputRole('exchangeProperties')"
+                    :class="activeInput()?.role === 'exchangeProperties' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'"
+                    class="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all"
+                    aria-label="Input exchange properties">
+              Exchange Properties
+              <span x-show="getInputCount('exchangeProperties') > 0" x-text="getInputCount('exchangeProperties')"
+                    class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] leading-none text-emerald-700"
+                    :title="`${getInputCount('exchangeProperties')} configured exchange properties`"></span>
             </button>
           </div>
 
+          <!-- XSLT Input Tabs -->
+          <div x-show="transformationType === 'xslt'" class="flex min-w-0 items-center gap-1 border-r border-slate-300 py-1 pr-2 mr-1">
+            <button @click="switchInputRole('payload')"
+                    :class="activeInput()?.role === 'payload' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'"
+                    class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all"
+                    aria-label="Input payload">Payload</button>
+            <button @click="switchInputRole('xsltParam')"
+                    :class="activeInput()?.role === 'xsltParam' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-100'"
+                    class="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all"
+                    aria-label="XSLT parameters">
+              XSLT Params
+              <span x-show="getInputCount('xsltParam') > 0" x-text="getInputCount('xsltParam')"
+                    class="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] leading-none text-emerald-700"
+                    :title="`${getInputCount('xsltParam')} configured XSLT parameters`"></span>
+            </button>
+          </div>
+          <div x-show="transformationType === 'xslt'" class="flex items-center">
+            <button @click="addInput()" class="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-emerald-500 hover:bg-emerald-100 transition-colors" title="Add XSLT Param">
+               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            </button>
+          </div>
+          <button x-show="transformationType === 'groovy' && getAvailableInputTypes().some(option => !inputs.some(input => input.role === option.role))"
+                  @click="addInput()" class="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-emerald-500 hover:bg-emerald-100 transition-colors"
+                  title="Add Exchange Property or Header">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          </button>
+
           <!-- Active Input Format -->
-          <div class="relative inline-block">
+          <div class="relative inline-block" x-show="transformationType === 'groovy' && inputs.find(i => i.id === activeInputId)?.role === 'payload'">
             <select :value="inputs.find(i => i.id === activeInputId)?.format || 'JSON'" @change="changeActiveFormat($event.target.value)" class="appearance-none bg-emerald-50 text-emerald-700 border border-emerald-200 hover:border-emerald-300 hover:bg-emerald-100 focus:ring-2 focus:ring-emerald-500/30 focus:outline-none rounded-md pl-2 pr-6 py-0.5 text-xs font-extrabold uppercase tracking-widest cursor-pointer transition-all shadow-sm" title="Select Input Format">
               <option value="JSON">JSON</option>
+              <option value="JAVA">Java</option>
               <option value="XML">XML</option>
-              <option value="CSV">CSV</option>
               <option value="TXT">TXT</option>
             </select>
             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-emerald-500">
               <svg class="w-3.5 h-3.5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
             </div>
           </div>
+            <span x-show="transformationType === 'xslt' && inputs.find(i => i.id === activeInputId)?.role === 'payload'" class="bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5 text-xs font-extrabold uppercase tracking-widest">XML</span>
         </div>
         <div class="flex gap-1">
-          <button @click="clearPane('input')" class="pane-btn text-slate-600 hover:text-red-400" title="Clear">
+          <button @click="clearPane('input')" :disabled="!activeInputValue()" class="pane-btn text-slate-600 hover:text-red-400 disabled:opacity-40" title="Clear">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
           </button>
-          <button @click="copyPane('input')" class="pane-btn text-slate-600 hover:text-brand-400" title="Copy">
+          <button @click="copyPane('input')" :disabled="!activeInputValue()" class="pane-btn text-slate-600 hover:text-brand-400 disabled:opacity-40" title="Copy">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
           </button>
-          <button @click="downloadPane('input', 'input.json')" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
+          <button @click="downloadPane('input', inputFilename())" :disabled="!activeInputValue()" class="pane-btn text-slate-600 hover:text-green-400 disabled:opacity-40" title="Download">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           </button>
         </div>
       </div>
+      <template x-if="activeInput()?.entries">
+        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+          <label for="metadataEntry" class="text-xs font-semibold text-slate-700"
+                 x-text="activeInput().role === 'headers' ? 'Header' : 'Exchange property'"></label>
+          <select id="metadataEntry" :value="activeMetadataEntry()?.name ?? ''" @change="selectMetadataEntry($event.target.value)"
+                  :disabled="!activeMetadataEntry()" class="min-w-0 max-w-[16rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 disabled:opacity-60">
+            <option value="" disabled hidden>No values yet</option>
+            <template x-for="entry in activeInput()?.entries ?? []" :key="entry.name">
+              <option :value="entry.name" :selected="entry.name === activeMetadataEntry()?.name" x-text="entry.name"></option>
+            </template>
+          </select>
+          <select aria-label="Value format" :value="activeMetadataEntry()?.format ?? 'TXT'" @change="changeActiveFormat($event.target.value)"
+                  :disabled="!activeMetadataEntry()" class="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 disabled:opacity-60">
+            <option value="TXT">TXT</option>
+            <option value="JSON">JSON</option>
+            <option value="JAVA">Java</option>
+            <option value="XML">XML</option>
+          </select>
+          <button @click="addInput(activeInput().role)" class="rounded px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">+ Add value</button>
+          <button @click="removeMetadataEntry()" :disabled="!activeMetadataEntry()" class="rounded px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-red-100 hover:text-red-600 disabled:opacity-40">Remove value</button>
+        </div>
+      </template>
+      <template x-if="transformationType === 'xslt' && activeInput()?.role === 'xsltParam'">
+        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+          <label for="xsltParamEntry" class="text-xs font-semibold text-slate-700">XSLT parameter</label>
+          <select id="xsltParamEntry" :value="activeInputId" @change="switchInputTab($event.target.value)"
+                  class="min-w-0 max-w-[16rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700">
+            <template x-for="param in inputs.filter(input => input.role === 'xsltParam')" :key="param.id">
+              <option :value="param.id" :selected="param.id === activeInputId" x-text="getInputLabel(param)"></option>
+            </template>
+          </select>
+          <select aria-label="XSLT parameter value type" :value="activeInput()?.format ?? 'TXT'" @change="changeActiveFormat($event.target.value)"
+                  class="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+            <option value="TXT">String</option>
+            <option value="XML">XML</option>
+          </select>
+          <button @click="removeInput(activeInputId)" class="rounded px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-red-100 hover:text-red-600">Remove parameter</button>
+        </div>
+      </template>
       <div id="inputEditorWrap" class="flex-1 relative overflow-hidden" x-ignore>
         <textarea id="inputEditor"></textarea>
       </div>
@@ -247,7 +333,7 @@
       <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-brand-900/40 to-white border-b border-slate-300">
         <span class="text-xs font-bold text-brand-300 uppercase tracking-wider flex items-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
-          DataWeave Script
+          Transformation Logic
         </span>
         <div class="flex gap-1">
           <button @click="clearPane('transform')" class="pane-btn text-slate-600 hover:text-red-400" title="Clear">
@@ -256,7 +342,7 @@
           <button @click="copyPane('transform')" class="pane-btn text-slate-600 hover:text-brand-400" title="Copy">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
           </button>
-          <button @click="downloadPane('transform', 'transform.dwl')" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
+          <button @click="downloadPane('transform', 'transformation.' + (transformationType === 'groovy' ? 'groovy' : 'xslt'))" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           </button>
         </div>
@@ -269,21 +355,40 @@
     <!-- Output Pane -->
     <div x-show="showOutputPane" class="flex-1 h-full flex flex-col bg-white border border-slate-300 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
       <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-slate-100 to-white border-b border-slate-300">
-        <span class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
-          <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
-          Output 
-          <div class="relative ml-2 inline-block">
-            <select x-model="outputFormat" class="appearance-none bg-purple-50 text-purple-700 border border-purple-200 hover:border-purple-300 hover:bg-purple-100 focus:ring-2 focus:ring-purple-500/30 focus:outline-none rounded-md pl-2 pr-6 py-0.5 text-xs font-extrabold uppercase tracking-widest cursor-pointer transition-all shadow-sm" title="Select Expected Output Format">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
+            <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
+            Output
+          </span>
+          <div x-show="transformationType === 'groovy'" class="flex items-center gap-1">
+            <button @click="selectOutputTab('payload')" :class="activeOutputTab === 'payload' ? 'bg-purple-100 text-purple-700' : 'text-slate-500 hover:bg-slate-100'"
+                    class="rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider" aria-label="Output payload">Payload</button>
+            <button @click="selectOutputTab('headers')" :class="activeOutputTab === 'headers' ? 'bg-purple-100 text-purple-700' : 'text-slate-500 hover:bg-slate-100'"
+                    class="flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider" aria-label="Output headers">
+              Headers
+              <span x-show="getOutputMetadataCount('headers') > 0" x-text="getOutputMetadataCount('headers')"
+                    class="rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] leading-none text-purple-700"></span>
+            </button>
+            <button @click="selectOutputTab('exchangeProperties')" :class="activeOutputTab === 'exchangeProperties' ? 'bg-purple-100 text-purple-700' : 'text-slate-500 hover:bg-slate-100'"
+                    class="flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider" aria-label="Output exchange properties">
+              Exchange Properties
+              <span x-show="getOutputMetadataCount('exchangeProperties') > 0" x-text="getOutputMetadataCount('exchangeProperties')"
+                    class="rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] leading-none text-purple-700"></span>
+            </button>
+          </div>
+          <div class="relative ml-1 inline-block" x-show="transformationType === 'groovy' && activeOutputTab === 'payload'">
+            <select x-model="outputFormat" class="appearance-none bg-purple-50 text-purple-700 border border-purple-200 hover:border-purple-300 hover:bg-purple-100 focus:ring-2 focus:ring-purple-500/30 focus:outline-none rounded-md pl-2 pr-6 py-0.5 text-xs font-extrabold uppercase tracking-widest cursor-pointer transition-all shadow-sm" title="Output Format">
               <option value="JSON">JSON</option>
+              <option value="JAVA">Java</option>
               <option value="XML">XML</option>
-              <option value="CSV">CSV</option>
               <option value="TXT">TXT</option>
             </select>
             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-purple-500">
               <svg class="w-3.5 h-3.5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
             </div>
           </div>
-        </span>
+          <span x-show="transformationType === 'xslt'" class="ml-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-md px-2 py-0.5 text-xs font-extrabold uppercase tracking-widest">XML</span>
+        </div>
         <div class="flex gap-1">
           <button @click="clearPane('output')" class="pane-btn text-slate-600 hover:text-red-400" title="Clear">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -291,11 +396,42 @@
           <button @click="copyPane('output')" class="pane-btn text-slate-600 hover:text-brand-400" title="Copy">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
           </button>
-          <button @click="downloadPane('output', 'output.json')" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
+          <button @click="downloadPane('output', outputFilename())" class="pane-btn text-slate-600 hover:text-green-400" title="Download">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           </button>
         </div>
       </div>
+      <template x-if="transformationType === 'groovy' && activeOutputTab !== 'payload'">
+        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+          <label for="outputMetadataEntry" class="text-xs font-semibold text-slate-700"
+                 x-text="activeOutputTab === 'headers' ? 'Output header' : 'Output exchange property'"></label>
+          <select id="outputMetadataEntry" :value="activeOutputEntry[activeOutputTab] || ''"
+                  @change="selectOutputEntry($event.target.value)"
+                  class="min-w-0 max-w-[14rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700">
+            <option value="" disabled hidden>No values yet</option>
+            <template x-for="name in outputEntryNames()" :key="name">
+              <option :value="name" x-text="name"></option>
+            </template>
+          </select>
+          <select aria-label="Expected output metadata format" :value="outputMetadataFormat()"
+                  @change="changeOutputMetadataFormat($event.target.value)"
+                  class="rounded border border-purple-200 bg-purple-50 px-2 py-1 text-xs font-semibold text-purple-700">
+            <option value="TXT">TXT</option>
+            <option value="JSON">JSON</option>
+            <option value="JAVA">Java</option>
+            <option value="XML">XML</option>
+          </select>
+          <input type="text" x-model="newOutputMetadataName"
+                 :placeholder="activeOutputTab === 'headers' ? 'New header name' : 'New property name'"
+                 aria-label="New expected output metadata name"
+                 class="min-w-0 max-w-[12rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700">
+          <button @click="addOutputMetadata()" :disabled="!newOutputMetadataName.trim()"
+                  class="rounded px-2 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-40">+ Add</button>
+          <button @click="removeOutputMetadata()" :disabled="!activeOutputEntry[activeOutputTab]"
+                  class="rounded px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-red-100 hover:text-red-600 disabled:opacity-40">Remove</button>
+          <span class="text-[10px] text-slate-500">Editable values are included as expected metadata for AI generation.</span>
+        </div>
+      </template>
       <div id="outputEditorWrap" class="flex-1 relative overflow-hidden" x-ignore>
         <textarea id="outputEditor"></textarea>
       </div>
@@ -305,6 +441,14 @@
   
   {% include "partials/skills_modal.html" %}
   {% include "partials/right_sidebar.html" %}
+
+  <div x-show="importNotice" x-transition role="status" aria-live="polite"
+       :class="importNoticeIsError ? 'bg-red-900/90 border-red-700' : 'bg-emerald-900/90 border-emerald-700'"
+       class="fixed bottom-4 left-4 z-50 flex max-w-lg items-center gap-3 rounded border px-4 py-3 text-white shadow-lg"
+       style="display: none;">
+    <p class="text-sm" x-text="importNotice"></p>
+    <button @click="importNotice = ''" class="ml-auto text-white/70 hover:text-white" aria-label="Dismiss import message">×</button>
+  </div>
 
   <!-- AI Error Modal / Toast -->
   <div x-show="aiError" class="fixed bottom-4 right-4 bg-red-900/90 border border-red-700 text-white px-4 py-3 rounded shadow-lg flex items-center gap-3 z-50">
@@ -331,15 +475,42 @@
     <div class="bg-white rounded-md shadow-2xl w-full max-w-[500px] overflow-hidden" @click.outside="cancelAddInput()">
       <!-- Header -->
       <div class="px-8 py-5 border-b border-slate-100">
-        <h2 class="text-[28px] font-extrabold text-slate-800 tracking-tight">Create new input</h2>
+        <h2 class="text-[28px] font-extrabold text-slate-800 tracking-tight" x-text="transformationType === 'groovy' ? 'Add Event Data' : 'Add XSLT Parameter'"></h2>
       </div>
       <!-- Body -->
       <div class="px-8 py-6">
-        <div class="flex justify-between items-center mb-2">
-          <label class="text-sm text-slate-800 font-medium tracking-wide">Identifier</label>
-          <svg class="w-4 h-4 text-slate-800 cursor-help" title="The name of the new input, e.g. vars, attributes" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        </div>
-        <input type="text" id="newIdentifierInput" x-model="newInputIdentifier" @keydown.enter="confirmAddInput()" class="w-full bg-slate-100/50 border-l-[3px] border-l-slate-300 focus:border-l-brand-500 focus:ring-0 focus:outline-none px-4 py-3 text-slate-700 text-lg transition-colors" placeholder="e.g. vars, attributes">
+        <template x-if="transformationType === 'groovy'">
+          <div class="space-y-4">
+            <div>
+              <label for="newInputType" class="block text-sm text-slate-800 font-medium tracking-wide mb-2">Input data</label>
+              <select id="newInputType" x-model="newInputType" class="w-full bg-slate-100/50 border-l-[3px] border-l-slate-300 focus:border-l-brand-500 focus:ring-0 focus:outline-none px-4 py-3 text-slate-700 text-lg transition-colors">
+                <template x-for="option in getAvailableInputTypes()" :key="option.role">
+                  <option :value="option.role" x-text="option.label"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label for="newInputIdentifier" class="block text-sm text-slate-800 font-medium tracking-wide mb-2">Name</label>
+              <input type="text" id="newInputIdentifier" x-model="newInputIdentifier" @keydown.enter="confirmAddInput()" class="w-full bg-slate-100/50 border-l-[3px] border-l-slate-300 focus:border-l-brand-500 focus:ring-0 focus:outline-none px-4 py-3 text-slate-700 text-lg transition-colors" placeholder="e.g. OrderID">
+            </div>
+          </div>
+        </template>
+        <template x-if="transformationType === 'xslt'">
+          <div class="space-y-4">
+            <div>
+              <label for="newInputIdentifier" class="block text-sm text-slate-800 font-medium tracking-wide mb-2">Parameter name</label>
+              <input type="text" id="newInputIdentifier" x-model="newInputIdentifier" @keydown.enter="confirmAddInput()" class="w-full bg-slate-100/50 border-l-[3px] border-l-slate-300 focus:border-l-brand-500 focus:ring-0 focus:outline-none px-4 py-3 text-slate-700 text-lg transition-colors" placeholder="e.g. locale">
+            </div>
+            <div>
+              <label for="newInputFormat" class="block text-sm text-slate-800 font-medium tracking-wide mb-2">Parameter value type</label>
+              <select id="newInputFormat" x-model="newInputFormat" class="w-full bg-slate-100/50 border-l-[3px] border-l-slate-300 focus:border-l-brand-500 focus:ring-0 focus:outline-none px-4 py-3 text-slate-700 text-lg transition-colors">
+                <option value="TXT">String</option>
+                <option value="XML">XML</option>
+              </select>
+            </div>
+            <p class="text-sm text-slate-500">XSLT parameters accept a string or XML value. Add one parameter at a time; the payload remains XML.</p>
+          </div>
+        </template>
       </div>
       <!-- Footer -->
       <div class="px-8 py-4 flex justify-end gap-3">

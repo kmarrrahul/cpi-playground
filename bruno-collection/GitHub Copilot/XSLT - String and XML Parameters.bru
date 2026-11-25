@@ -1,0 +1,47 @@
+meta {
+  name: XSLT - String and XML Parameters
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/cpi/transform
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "transformation_type": "xslt",
+    "transform_script": "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">\n  <xsl:param name=\"greeting\" as=\"xs:string\"/>\n  <xsl:param name=\"customer\" as=\"document-node()\"/>\n  <xsl:template match=\"/\">\n    <result>\n      <message><xsl:value-of select=\"$greeting\"/></message>\n      <orderId><xsl:value-of select=\"/Order/id\"/></orderId>\n      <region><xsl:value-of select=\"$customer/metadata/region\"/></region>\n    </result>\n  </xsl:template>\n</xsl:stylesheet>",
+    "inputs": [
+      {
+        "id": "payload",
+        "role": "payload",
+        "format": "XML",
+        "content": "<Order><id>ORD-2001</id></Order>"
+      },
+      {
+        "id": "greeting",
+        "role": "xsltParam",
+        "format": "TXT",
+        "content": "Hello CPI"
+      },
+      {
+        "id": "customer",
+        "role": "xsltParam",
+        "format": "XML",
+        "content": "<metadata><region>EMEA</region></metadata>"
+      }
+    ]
+  }
+}
+
+tests {
+  test("XSLT binds String and XML parameters", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.output).to.include("<message>Hello CPI</message>");
+    expect(res.body.output).to.include("<orderId>ORD-2001</orderId>");
+    expect(res.body.output).to.include("<region>EMEA</region>");
+  });
+}

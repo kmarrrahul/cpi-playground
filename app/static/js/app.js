@@ -1,7 +1,7 @@
 /**
  * app.js — Alpine.js entry-point for Harness Playground.
  *
- * Composes authMixin + featuresMixin into a single x-data store.
+ * Composes authMixin + transformationMixin into a single x-data store.
  * All lib/ and mixin/ scripts must be loaded before this file.
  */
 
@@ -12,15 +12,14 @@ window.appStore = function () {
     // Spread mixins
     ...authMixin(),
     ...skillsMixin(),
-    ...dataweaveMixin(),
+    ...transformationMixin(),
     currentTheme: localStorage.getItem('harness_theme') || 'solarized-dark',
     
     init() {
-      console.log('[DataWeave Playground] Initialising…');
+      console.log('[CPI Playground] Initialising…');
       this.initAuth();
-      this.checkVersion();
       this.$nextTick(() => {
-        this.initDataWeave();
+        this.initTransformationEditor();
       });
     },
   };

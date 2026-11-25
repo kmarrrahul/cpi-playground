@@ -18,10 +18,11 @@ body:json {
   {
       "provider": "antigravity",
       "session_id": "54a3aa4abcc74f6cb59552536dcc1580",
-      "query": "Redo by adding a local dataweave vaiable",
-      "feature": "dw_generate_transform_from_expected",
+      "query": "Redo by adding a local Groovy variable",
+      "feature": "cpi_generate_transform_from_expected",
       "params": {
-          "prompt": "Redo by adding a local dataweave vaiable",
+          "prompt": "Redo by adding a local Groovy variable",
+          "transformation_type": "groovy",
           "inputs": [
               {
                   "id": "payload",
@@ -29,12 +30,13 @@ body:json {
                   "content": "<company>\n    <departments>\n        <department name=\"Engineering\">\n            <employee id=\"101\" role=\"Backend\">John Doe</employee>\n            <employee id=\"102\" role=\"Frontend\">Jane Smith</employee>\n        </department>\n        <department name=\"Marketing\">\n            <employee id=\"201\" role=\"SEO\">Bob Brown</employee>\n        </department>\n    </departments>\n</company>"
               },
               {
-                  "id": "vars",
+                  "id": "exchangeProperties",
+                  "role": "exchangeProperties",
                   "format": "JSON",
                   "content": "{\n\"tagline\" : {\"tag\": \"Go Beyond!\"}\n}"
               }
           ],
-          "transform_script": "%dw 2.0\noutput application/json\n---\n{\n    company: {\n        departments: payload.company.departments.*department map (dept) -> {\n            name: dept.@name,\n            employees: dept.*employee map (emp) -> {\n                id: emp.@id as Number,\n                role: emp.@role,\n                name: emp as String\n            }\n        }\n    },\n    tag: vars.tagline.tag\n}",
+          "transform_script": "import com.sap.gateway.ip.core.customdev.util.Message;\n\ndef Message processData(Message message) {\n    def body = message.getBody(String.class);\n    def tagline = message.getProperty('tagline');\n    message.setBody(body);\n    return message;\n}",
           "expected_output": "{\n  \"company\": {\n    \"departments\": [\n      {\n        \"name\": \"Engineering\",\n        \"employees\": [\n          {\n            \"id\": 101,\n            \"role\": \"Backend\",\n            \"name\": \"John Doe\"\n          },\n          {\n            \"id\": 102,\n            \"role\": \"Frontend\",\n            \"name\": \"Jane Smith\"\n          }\n        ]\n      },\n      {\n        \"name\": \"Marketing\",\n        \"employees\": [\n          {\n            \"id\": 201,\n            \"role\": \"SEO\",\n            \"name\": \"Bob Brown\"\n          }\n        ]\n      }\n    ]\n  },\n  \"tag\": \"Go Beyond!\"\n}",
           "output_format": "JSON",
           "agent_auto_recover": "true"

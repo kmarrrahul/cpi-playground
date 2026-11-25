@@ -45,19 +45,10 @@ RUN mkdir -p /out/bin \
     fi
 
 
-# ── Stage 2: download DataWeave CLI ──────────────────────────────────────────
-FROM debian:bookworm-slim AS dw-installer
-ARG DW_RELEASE_VERSION=1.0.36
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates unzip \
-    && mkdir -p /out/dw-cli \
-    && curl -L "https://github.com/mulesoft/data-weave-cli/releases/download/v${DW_RELEASE_VERSION}/dw-${DW_RELEASE_VERSION}-Linux" -o /tmp/dw-cli.zip \
-    && unzip /tmp/dw-cli.zip -d /out/dw-cli \
-    && chmod +x /out/dw-cli/bin/dw
-
-# ── Stage 3: Node.js from official image ─────────────────────────────────────
+# ── Stage 2: Node.js from official image ─────────────────────────────────────
 FROM node:20-bookworm-slim AS node-source
 
-# ── Stage 4: runtime image ───────────────────────────────────────────────────
+# ── Stage 3: runtime image ───────────────────────────────────────────────────
 FROM python:3.11-slim-bookworm
 LABEL org.opencontainers.image.licenses="MIT"
 
@@ -80,7 +71,7 @@ WORKDIR /app
 
 # ── Step 1: CA certificates + git (git needed for Playground shell ops) ──────
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git \
+    && apt-get install -y --no-install-recommends ca-certificates git openjdk-17-jdk-headless \
     && rm -rf /var/lib/apt/lists/*
 
 COPY k8s/certs/*.crt /usr/local/share/ca-certificates/
@@ -96,18 +87,17 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 
-# ── Step 4: DataWeave CLI ───────────────────────────────────────────────────
-COPY --from=dw-installer /out/dw-cli /opt/dw-cli
-RUN ln -s /opt/dw-cli/bin/dw /usr/local/bin/dw
-ENV DW_HOME=/opt/dw-cli
-
-
 # ── Step 5: Python dependencies (includes AWS CLI v1) ───────────────────────
 ARG ENABLE_COPILOT=true
 ARG ENABLE_CLAUDE=true
 ARG ENABLE_CURSOR=true
 ARG ENABLE_ANTIGRAVITY=true
 ARG ENABLE_CODEX=true
+
+# Keep the provider UI aligned with the SDKs installed in this image.
+ENV ENABLE_ANTIGRAVITY=${ENABLE_ANTIGRAVITY} \
+    ENABLE_CLAUDE=${ENABLE_CLAUDE} \
+    ENABLE_CODEX=${ENABLE_CODEX}
 
 COPY requirements.txt /tmp/requirements.txt
 
@@ -125,6 +115,8 @@ RUN if [ "$ENABLE_COPILOT" = "false" ]; then sed -i '/github-copilot-sdk/d' /tmp
 
 # ── Step 6: Application source ──────────────────────────────────────────────
 COPY app/ /app/app/
+COPY runner/CpiRunner.java /app/runner/CpiRunner.java
+COPY runner/groovy-runner.jar /app/runner/groovy-runner.jar
 
 EXPOSE 8080
 

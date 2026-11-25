@@ -4,6 +4,7 @@ Feature prompt templates for Agent Harness Template
 Each function returns a self-contained prompt that instructs the Agent 
 to produce a well-structured markdown result.
 """
+import json
 
 def playground(prompt: str) -> str:
     """Return the base prompt for the generic Agent Playground."""
@@ -40,149 +41,115 @@ Examples:
 
 
 
-def dw_generate_transform_from_input(params: dict) -> str:
-    """Prompt: Given input payload + user instructions → generate DataWeave script."""
-    prompt = params.get('prompt', '')
-    input_payload = params.get('input_payload', '')
-    input_format = params.get('input_format', 'JSON')
-    return f"""You are a DataWeave 2.0 expert.
-
-Given this {input_format} input payload:
-{input_payload}
-
-User Instructions: {prompt}
-
-Write a DataWeave 2.0 script to transform it. Output ONLY the DataWeave script inside a ```dataweave markdown code block."""
+_CPI_GROOVY_GENERATION_RULES = """## SAP Integration Suite Groovy rules
+- Import `com.sap.gateway.ip.core.customdev.util.Message`, define `def Message processData(Message message)`, and return the same message. For text payloads, use `message.getBody(String)`. Call `message.setBody(...)` only when the task requires a body change.
+- Read individual headers with `message.getHeader(name, Type)` and exchange properties with `message.getProperty(name)`. Use `message.getHeaders()` and `message.getProperties()` only for bulk access. Update individual entries with `message.setHeader(name, value)` and `message.setProperty(name, value)` without replacing unrelated metadata. Handle missing values explicitly; do not treat `false` or `0` as missing.
+- Use `groovy.json.JsonSlurper` to parse JSON and `groovy.json.JsonOutput` to serialize it. For XML, use `XmlSlurper` and `groovy.xml.MarkupBuilder` as appropriate. Use `groovy.xml.XmlSlurper` by default (supported by the playground's Groovy 3 runner) or `groovy.util.XmlSlurper` for older tenant runtimes that require it. Handle XML namespaces and empty input as appropriate. Don't parse or reserialize an unchanged payload.
+- When working with message attachments, pair `message.getAttachments()` with `message.setAttachments(map)` for data handlers, or `message.getAttachmentWrapperObjects()` with `message.setAttachmentWrapperObjects(map)` for SAP attachment wrappers. Preserve unrelated attachments. The runner supports in-memory attachments created by the script. The playground does not supply or return message attachments.
+- Generate tenant-specific Groovy when requested. Use the real SAP APIs and imports, not playground-only helpers. For Secure Store, use `ITApiFactory.getService(SecureStoreService.class, null)` with `com.sap.it.api.ITApiFactory` and `com.sap.it.api.securestore.SecureStoreService`. Read the configured alias (for example, from an exchange property); never hard-code or expose credentials or tokens in output or logs. For message logging, use `messageLogFactory.getMessageLog(message)` and check for null.
+- Prefer self-contained code for ordinary transformations. Keep requested tenant dependencies rather than replacing them with mock logic. The playground is not a tenant: Secure Store returns fixed, non-empty mock credentials and tokens, logging is mocked, and other tenant services or external resources may be unavailable."""
 
 
-def _build_inputs_section(params: dict) -> tuple[str, str]:
-    inputs = params.get('inputs')
-    if inputs:
-        inputs_text = ""
-        cmd_args = []
-        for inp in inputs:
-            inputs_text += f"\n**{inp.get('format', 'JSON')} Input (`{inp.get('id', 'payload')}`):**\n```\n{inp.get('content', '')}\n```\n"
-            cmd_args.append(f"-i {inp.get('id', 'payload')}=<path_to_{inp.get('id', 'payload')}_file>")
-        inputs_section = f"## Inputs\n{inputs_text}"
-        cli_command = f"dw run {' '.join(cmd_args)} -f <script_file_path>"
+def _cpi_prompt(params: dict, expected=False, reverse=False) -> str:
+    xslt = params.get("transformation_type") == "xslt"
+    language, fence = ("XSLT", "xml") if xslt else ("Groovy", "groovy")
+    rules = (
+        "Use a self-contained XSLT 1.0, 2.0, or 3.0 stylesheet (Saxon-HE) with XML input and output. "
+        "Bind named String parameters as xs:string and XML parameters as document nodes. "
+        "Do not use external documents, imports, or extension functions."
+    ) if xslt else (
+        "Use an SAP CPI Groovy script with a processData(Message message) entry point. "
+        "Import com.sap.gateway.ip.core.customdev.util.Message, read the body with getBody(String), "
+        "and read metadata with getHeader(name, Type) and getProperty(name). "
+        "Set the transformed body and return the Message. When expected output headers or exchange properties "
+        "are supplied, set them with message.setHeader(name, value) and message.setProperty(name, value). "
+        "Do not rely on external services or files."
+    ) if reverse else _CPI_GROOVY_GENERATION_RULES
+    inputs = params.get("inputs") or [{
+        "id": "payload", "role": "payload", "format": params.get("input_format") or ("XML" if xslt else "JSON"),
+        "content": params.get("input_payload", ""),
+    }]
+    labels = {"payload": "Payload", "headers": "Headers", "exchangeProperties": "Exchange Properties",
+              "xsltParam": "XSLT parameter"}
+    separator = " " if xslt or reverse else "\n\n"
+    sections = [f"You are an SAP Integration Suite {language} expert.{separator}{rules}", "## Inputs"]
+    payload_format = "XML" if xslt else "JSON"
+    for item in inputs:
+        role = item.get("role") or "payload"
+        fmt = item.get("format", payload_format)
+        if role == "payload":
+            payload_format = fmt
+        if role != "payload" or not reverse:
+            display_format = ("String" if role == "xsltParam" and fmt == "TXT" else
+                              "Java object (JSON representation)" if fmt == "JAVA" else fmt)
+            sections.append(f"{labels.get(role, 'Input')} ({item.get('id', 'payload')}, {display_format}):\n```\n{item.get('content', '')}\n```")
+            if role in ("headers", "exchangeProperties") and item.get("formats"):
+                sections.append(f"Per-entry {labels[role]} formats: {json.dumps(item['formats'], ensure_ascii=False)}")
+
+    if not xslt:
+        sections.append(
+            "JSON-format payloads, headers, and exchange properties are Strings. Use JsonSlurper.parseText "
+            "when the script needs to read their JSON structure. JAVA-format values are shown as JSON, "
+            "but the playground passes them as native Java values (Maps, Lists, and nested combinations). "
+            "Read a Java payload with message.getBody(); do not parse its editor representation in Groovy."
+        )
+
+    script = params.get("transform_script")
+    if script:
+        sections.append(f"## Current script\n```{fence}\n{script}\n```")
+    output_format = "XML" if xslt else params.get("output_format", "JSON")
+    if expected or reverse:
+        sections.append(f"## Expected {output_format} output\n```\n{params.get('expected_output', '')}\n```")
+    if output_format == "JAVA" and not xslt:
+        sections.append(
+            "Java output is displayed as JSON. When returning a Java payload, set the message body to the "
+            "required Map, List, or nested combination, not a JSON String."
+        )
+    if expected:
+        sections.append(
+            "## Infer a reusable transformation\n"
+            "The supplied payloads and metadata are sample runtime values. Infer the transformation rule "
+            "from the inputs and expected output; do not hard-code sample input values into the script. "
+            "Read the current message payload, headers, exchange properties, or XSLT parameters at runtime. "
+            "Use constants only for values that are genuinely constant in the expected result."
+        )
+    if expected and not xslt:
+        if params.get("expected_headers") or params.get("expected_exchange_properties"):
+            sections.append(
+                "For expected output headers and exchange properties, compare each expected sample value "
+                "with the input metadata and preserve any data dependency dynamically. For example, if the "
+                "input exchange property OrderID is `sample-OrderID` and the expected OrderStatus is "
+                "`Processed_sample-OrderID`, set OrderStatus from `\"Processed_\" + "
+                "message.getProperty('OrderID')`; do not set it to the literal `Processed_sample-OrderID`."
+            )
+        for key, label in (
+            ("expected_headers", "Expected output headers"),
+            ("expected_exchange_properties", "Expected output exchange properties"),
+        ):
+            values = params.get(key)
+            if isinstance(values, dict) and values:
+                sections.append(f"## {label} (JSON object)\n```json\n"
+                                f"{json.dumps(values, ensure_ascii=False, indent=2)}\n```")
+    sections.append(f"## User instructions\n{params.get('prompt', '')}")
+    if reverse:
+        fence = {"JSON": "json", "JAVA": "json", "XML": "xml", "TXT": "text"}.get(payload_format, "text")
+        reverse_format = "JSON representation of the Java payload" if payload_format == "JAVA" else f"{payload_format} payload"
+        sections.append(f"Return only the {reverse_format} in a fenced `{fence}` code block. "
+                        "Keep the supplied metadata and parameters unchanged.")
     else:
-        # Fallback
-        input_payload = params.get('input_payload', '')
-        input_format = params.get('input_format', 'JSON')
-        inputs_section = f"## Inputs\n\n**{input_format} Input Payload (`payload`):**\n```\n{input_payload}\n```\n"
-        cli_command = "dw run -i payload=<input_file_path> -f <script_file_path>"
-    
-    return inputs_section, cli_command
-
-def dw_generate_transform_from_expected(params: dict) -> str:
-    """Prompt: Given input payload + expected output → generate, execute, verify DataWeave script autonomously."""
-    prompt = params.get('prompt', '')
-    expected_output = params.get('expected_output', '')
-    output_format = params.get('output_format', 'JSON')
-    max_retries = int(params.get('max_retries', '3'))
-    auto_recover = params.get('agent_auto_recover', 'true').lower() == 'true'
-
-    inputs_section, cli_command = _build_inputs_section(params)
-
-    if not auto_recover:
-        # Simple non-agentic prompt — just generate the script
-        return f"""You are a DataWeave 2.0 expert.
-
-{inputs_section}
-
-And this {output_format} expected output:
-{expected_output}
-
-User Instructions: {prompt}
-
-Write a DataWeave 2.0 script to transform the inputs into the expected output. Output ONLY the DataWeave script inside a ```dataweave markdown code block."""
-
-    provider = params.get('provider', '')
-    if provider == "claude":
-        tool_hint = "`Write` or `Edit`"
-    elif provider == "antigravity":
-        tool_hint = "`write_to_file` or `edit_file`"
-    elif provider == "copilot" or provider == "codex":
-        tool_hint = "`fs_write_file` or `workspaceWrite`"
-    else:
-        tool_hint = "native filesystem write tool"
-
-    return f"""You are a DataWeave 2.0 expert agent. Your goal is to write a DataWeave script to achieve the user's instructions.
-You have the ability to run shell commands to test your script using the DataWeave CLI (`dw`).
-
-{inputs_section}
-
-**{output_format} Expected Output:**
-```
-{expected_output}
-```
-
-**User Instructions:** {prompt}
-
-## Your Autonomous Workflow
-
-You MUST follow this exact loop. Do NOT stop after just generating a script.
-You MUST execute and verify it yourself. You have up to {max_retries} attempts.
-
-**For each attempt:**
-
-### Step 1 — Generate
-Write a DataWeave 2.0 script that transforms the input(s) into the expected output.
-
-### Step 2 — Execute
-Save your script to a temporary `.dwl` file and save the inputs to 
-temporary files (use the appropriate extension: `.json`, `.xml`, `.csv`, etc.).
-
-CRITICAL NOTE ON FILE CREATION: Because writing complex JSON/XML/DataWeave scripts via shell commands (like `echo`, `cat`, or `powershell -Command`) can often fail due to complex quoting and escaping rules, PREFER using your native filesystem write/edit tool ({tool_hint}) to create and update the `.dwl` and input payload files safely.
-
-Then execute the script using the DataWeave CLI:
-
-```bash
-{cli_command}
-```
-
-The `dw` CLI is already installed and available in PATH.
-
-### Step 3 — Verify
-Compare the actual output from Step 2 against the expected output above.
-Ignore insignificant whitespace differences (trailing newlines, indentation).
-Focus on whether the data content and structure match.
-
-### Step 4 — Decide
-- **If the output matches** the expected output: Stop iterating. Present the
-  final working script to the user in a ```dataweave code block. Confirm that
-  verification passed and mention which attempt succeeded.
-- **If the output does NOT match** (or execution errored): Analyze the
-  difference or error, adjust your script, and go back to Step 1 for the next
-  attempt.
-
-## Important Rules
-
-1. You MUST actually execute the script yourself using the shell — do NOT skip execution.
-2. You MUST compare the output yourself — do NOT ask the user to verify.
-3. If you reach {max_retries} attempts without a match, stop and present your best
-   script along with the actual output and a summary of what didn't match.
-4. Always present the final DataWeave script inside a ```dataweave markdown code block.
-5. After each execution, briefly report: attempt number, whether it passed or
-   failed, and if failed, what the mismatch or error was.
-6. Be efficient — analyze errors carefully and make targeted fixes rather than
-   rewriting from scratch each time."""
+        sections.append(f"Write a {language} transformation that produces {output_format} output. "
+                        f"Return only the complete script in a fenced `{fence}` code block. "
+                        "Do not run the script yourself; the playground runs it in isolation.")
+    return "\n\n".join(sections)
 
 
-def dw_generate_input_from_transform(params: dict) -> str:
-    """Prompt: Given DataWeave script + expected output → reverse-engineer input."""
-    prompt = params.get('prompt', '')
-    transform_script = params.get('transform_script', '')
-    expected_output = params.get('expected_output', '')
-    output_format = params.get('output_format', 'JSON')
-    return f"""You are a DataWeave 2.0 expert.
+def cpi_generate_transform_from_input(params: dict) -> str:
+    return _cpi_prompt(params)
 
-Given this DataWeave 2.0 script:
-{transform_script}
 
-And this {output_format} expected output:
-{expected_output}
+def cpi_generate_transform_from_expected(params: dict) -> str:
+    return _cpi_prompt(params, expected=True)
 
-User Instructions: {prompt}
 
-Reverse-engineer and provide the required input payload that would produce this output when run through the script. Output ONLY the input payload inside a markdown code block."""
+def cpi_generate_input_from_transform(params: dict) -> str:
+    return _cpi_prompt(params, reverse=True)

@@ -15,12 +15,7 @@ import asyncio
 router = APIRouter()
 
 async def agentic_stream(provider_func, prompt, body):
-    """Stream AI provider events directly to the client.
-
-    The AI agent is fully autonomous — it generates, executes, verifies,
-    and retries DataWeave scripts on its own via shell tools and prompting.
-    No code-level retry loop is needed.
-    """
+    """Stream AI provider events directly to the client."""
     session_id = body.session_id
     try:
         async for event in provider_func(prompt):
@@ -216,6 +211,11 @@ async def followup(request: Request):
     provider = body.provider or "copilot"
     logger.info("followup: provider=%s session_id=%s", provider, body.session_id)
 
+    query = body.query
+    builder = _PROMPT_BUILDERS.get(body.feature)
+    if builder and body.feature.startswith("cpi_generate_"):
+        query = builder({**body.params, "prompt": query})
+
     gh_cli_token = body.gh_cli_token.strip()
     if not gh_cli_token:
         gh_cli_token = os.environ.get("GH_TOKEN_CLI", "").strip()
@@ -233,7 +233,7 @@ async def followup(request: Request):
                 gh_cli_hostname=body.gh_cli_hostname, active_skills_dir=active_skills_dir,
             ):
                 yield event
-        return EventSourceResponse(agentic_stream(_run_ag_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_ag_followup, query, body))
 
     elif provider == "cursor":
         async def _run_cursor_followup(query_text):
@@ -244,7 +244,7 @@ async def followup(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_stream(_run_cursor_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_cursor_followup, query, body))
 
     elif provider == "claude":
         async def _run_claude_followup(query_text):
@@ -257,7 +257,7 @@ async def followup(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_stream(_run_claude_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_claude_followup, query, body))
 
     elif provider == "codex":
         async def _run_codex_followup(query_text):
@@ -273,7 +273,7 @@ async def followup(request: Request):
                 app_session_key=body.app_session_key,
             ):
                 yield event
-        return EventSourceResponse(agentic_stream(_run_codex_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_codex_followup, query, body))
 
     else:
         async def _run_copilot_followup(query_text):
@@ -290,4 +290,4 @@ async def followup(request: Request):
                 inherit_github_env=body.inherit_github_env,
             ):
                 yield event
-        return EventSourceResponse(agentic_stream(_run_copilot_followup, body.query, body))
+        return EventSourceResponse(agentic_stream(_run_copilot_followup, query, body))

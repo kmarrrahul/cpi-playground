@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "name": "Dataweave AI Playground",
+  "name": "CPI Playground",
   "type": "collection",
   "ignore": [
     "node_modules",

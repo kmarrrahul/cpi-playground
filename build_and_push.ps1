@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build and optionally push the play.infra.ai Docker image to the registry.
+  Build and optionally push the CPI Playground Docker image to the registry.
 
 .DESCRIPTION
   The build context is the project directory so the Dockerfile can
@@ -9,7 +9,7 @@
 .USAGE
   .\build_and_push.ps1 [-Tag <string>] [-Push] [-EnableCopilot $false] [-EnableTerraform $false] ...
 
-  -Tag                Image tag (default: 1.0.0)
+  -Tag                Image tag (default: 1.0.1)
   -Push               Actually push the image after building (opt-in)
   -EnableCopilot      Include GitHub Copilot SDK (default: $true)
   -EnableClaude       Include Claude Agent SDK (default: $true)
@@ -20,7 +20,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Tag = "1.0.0",
+    [string]$Tag = "1.0.1",
     [switch]$Push,
     [bool]$EnableCopilot = $true,
     [bool]$EnableClaude = $true,
@@ -34,7 +34,7 @@ $ErrorActionPreference = 'Stop'
 
 $Registry  = "registry.example.com"
 $Repo      = "myproject"
-$ImageName = "dataweave-ai-playground"
+$ImageName = "cpi-playground"
 $TargetImage = "$Registry/$Repo/${ImageName}:${Tag}"
 
 # The build context is the directory containing this script.
@@ -61,7 +61,7 @@ try {
     if ($Push) {
         Write-Host "`nLogging into registry: $Registry"
         docker login $Registry
-        
+
         Write-Host "`nPushing image..."
         docker push $TargetImage
     }

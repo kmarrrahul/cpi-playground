@@ -171,7 +171,8 @@
   <div class="text-5xl mb-4">🔐</div>
   <p class="text-lg font-semibold text-slate-800 mb-3">Connect Agent Harness</p>
 
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 max-w-7xl mx-auto text-left">
+  {% set visible_provider_count = 2 + (enable_antigravity|int) + (enable_claude|int) + (enable_codex|int) %}
+  <div class="grid grid-cols-1 sm:grid-cols-2 {% if visible_provider_count == 2 %}lg:grid-cols-2{% elif visible_provider_count == 3 %}lg:grid-cols-3{% elif visible_provider_count == 4 %}lg:grid-cols-4{% else %}lg:grid-cols-5{% endif %} gap-6 max-w-7xl mx-auto text-left">
     <!-- Copilot option -->
     <div class="bg-slate-100/80 p-6 rounded-xl border border-slate-400 shadow-sm flex flex-col items-center text-center">
       <div class="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mb-4">
@@ -202,6 +203,7 @@
       </div>
     </div>
 
+    {% if enable_antigravity %}
     <!-- Antigravity option -->
     <div class="bg-slate-100/80 p-6 rounded-xl border border-slate-400 shadow-sm flex flex-col items-center text-center">
       <div class="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mb-4">
@@ -222,7 +224,9 @@
         </button>
       </div>
     </div>
+    {% endif %}
 
+    {% if enable_claude %}
     <!-- Claude Agent option -->
     <div class="bg-slate-100/80 p-6 rounded-xl border border-slate-400 shadow-sm flex flex-col items-center text-center">
       <div class="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mb-4">
@@ -243,6 +247,7 @@
         Use of Claude Agent is governed by <a href="https://www.anthropic.com/legal/commercial-terms" target="_blank" class="text-slate-600 hover:text-orange-400 underline">Anthropic's Commercial Terms of Service</a>.
       </p>
     </div>
+    {% endif %}
 
     <!-- Cursor option -->
     <div class="bg-slate-100/80 p-6 rounded-xl border border-slate-400 shadow-sm flex flex-col items-center text-center">
@@ -262,6 +267,7 @@
       </div>
     </div>
     
+    {% if enable_codex %}
     <!-- Codex option -->
     <div class="bg-slate-100/80 p-6 rounded-xl border border-slate-400 shadow-sm flex flex-col items-center text-center">
       <div class="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mb-4">
@@ -277,6 +283,7 @@
         </button>
       </div>
     </div>
+    {% endif %}
   </div>
 
 </div>
