@@ -100,7 +100,7 @@
   <script src="static/js/lib/streaming.js?v=2"></script>
   <script src="static/js/mixins/auth.js?v=2"></script>
   <script src="static/js/mixins/skills.js?v=2"></script>
-  <script src="static/js/mixins/transformation.js?v=9"></script>
+  <script src="static/js/mixins/transformation.js?v=10"></script>
   <script>window.APP_SESSION_KEY = "{{ encryption_key }}";</script>
   <script src="static/js/app.js?v=2"></script>
 
@@ -132,6 +132,13 @@
           <button @click="showOutputPane = !showOutputPane" :class="showOutputPane ? 'text-purple-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-purple-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Output Pane">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
             <span class="text-sm font-semibold">Output</span>
+          </button>
+          <button @click="showConsolePane = !showConsolePane" :class="showConsolePane ? 'text-amber-600 bg-slate-100 border-slate-400 shadow-sm' : 'text-slate-500 border-transparent hover:text-amber-600 hover:bg-slate-50'" class="flex items-center gap-1.5 px-4 py-2 border rounded-lg transition-all" title="Toggle Console Pane">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span class="text-sm font-semibold">Console</span>
+            <span x-show="consoleLogLineCount() > 0" x-text="consoleLogLineCount()"
+                  class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-700"
+                  :title="`${consoleLogLineCount()} console log line(s)`" style="display: none;"></span>
           </button>
         </div>
 
@@ -196,8 +203,10 @@
     </div>
   </div>
 
-  <!-- Main 3-Pane Content -->
-  <main class="flex-1 flex w-full min-h-0 overflow-hidden p-3 gap-3">
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col w-full min-h-0 overflow-hidden p-3 gap-3">
+    <!-- Row 1: Input, Transformation, Output -->
+    <div id="workspaceRow" x-show="showInputPane || showTransformPane || showOutputPane" class="flex-1 flex min-h-0 gap-3">
     
     <!-- Input Pane -->
     <div x-show="showInputPane" class="flex-1 h-full flex flex-col bg-white border border-slate-300 rounded-xl overflow-hidden shadow-lg transition-all duration-300">
@@ -436,6 +445,39 @@
         <textarea id="outputEditor"></textarea>
       </div>
     </div>
+
+    </div>
+
+    <!-- Row 2: Execution Console (hidden by default) -->
+    <section x-show="showConsolePane"
+             :class="(showInputPane || showTransformPane || showOutputPane) ? 'h-56 shrink-0' : 'flex-1 min-h-0'"
+             class="flex flex-col bg-white border border-slate-300 rounded-xl overflow-hidden shadow-lg transition-all duration-300"
+             style="display: none;"
+             aria-label="Execution Console">
+      <div class="flex items-center justify-between px-4 py-2 bg-gradient-to-r from-slate-100 to-white border-b border-slate-300">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">Console</span>
+          <span x-show="consoleLogLineCount() > 0" x-text="`${consoleLogLineCount()} line${consoleLogLineCount() === 1 ? '' : 's'}`"
+                class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700"></span>
+        </div>
+        <div class="flex gap-1">
+          <button @click="clearPane('console')" :disabled="!consoleLogs" class="pane-btn text-slate-600 hover:text-red-400 disabled:opacity-40" title="Clear Console">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+          </button>
+          <button @click="copyPane('console')" :disabled="!consoleLogs" class="pane-btn text-slate-600 hover:text-brand-400 disabled:opacity-40" title="Copy Console">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3"/></svg>
+          </button>
+          <button @click="downloadPane('console', 'console.log')" :disabled="!consoleLogs" class="pane-btn text-slate-600 hover:text-green-400 disabled:opacity-40" title="Download Console">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 min-h-0 overflow-auto bg-slate-50 p-3 font-mono text-sm">
+        <pre x-show="consoleLogs" x-text="consoleLogs" class="whitespace-pre-wrap break-words text-slate-800 leading-relaxed"></pre>
+        <p x-show="!consoleLogs" class="text-slate-400 italic">No script logs yet. Run a script with println, SLF4J, messageLog, or xsl:message to view output here.</p>
+      </div>
+    </section>
 
   </main>
   

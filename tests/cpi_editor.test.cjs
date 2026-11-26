@@ -984,3 +984,38 @@ test('legacy CSV labels from trace imports are normalized to text', () => {
   assert.equal(normalized.context.headers[0].format, 'TXT');
   assert.equal(normalized.context.exchangeProperties[0].format, 'TXT');
 });
+
+test('Console pane starts hidden and displays, counts, and clears execution logs', async () => {
+  const { mixin, outputEditor } = setup({
+    responses: [
+      { output: 'ok-1', headers: {}, exchangeProperties: {}, logs: 'line one\nline two\n' },
+      { output: 'ok-2', headers: {}, exchangeProperties: {} },
+    ],
+  });
+
+  assert.equal(mixin.showConsolePane, false);
+  assert.equal(mixin.consoleLogs, '');
+  assert.equal(mixin.consoleLogLineCount(), 0);
+
+  await mixin.executeTransform();
+  assert.equal(outputEditor.getValue(), 'ok-1');
+  assert.equal(mixin.consoleLogs, 'line one\nline two\n');
+  assert.equal(mixin.consoleLogLineCount(), 2);
+
+  mixin.clearPane('console');
+  assert.equal(mixin.consoleLogs, '');
+  assert.equal(mixin.consoleLogLineCount(), 0);
+
+  mixin.showTransformResult({ output: 'manual', headers: {}, exchangeProperties: {}, logs: 'single line' });
+  assert.equal(mixin.consoleLogs, 'single line');
+  assert.equal(mixin.consoleLogLineCount(), 1);
+
+  await mixin.executeTransform();
+  assert.equal(outputEditor.getValue(), 'ok-2');
+  assert.equal(mixin.consoleLogs, '');
+  assert.equal(mixin.consoleLogLineCount(), 0);
+
+  const template = fs.readFileSync(path.join(__dirname, '..', 'app', 'templates', 'index.html'), 'utf8');
+  assert.match(template, /showConsolePane\s*=\s*!showConsolePane/);
+  assert.match(template, /id="workspaceRow"[\s\S]*?<section[^>]*aria-label="Execution Console"/);
+});

@@ -127,6 +127,18 @@ def _reject_constant(_):
     raise ValueError("Not a JSON value.")
 
 
+def _attach_logs(target: dict, source: dict) -> None:
+    logs = source.get("logs")
+    if isinstance(logs, str) and logs:
+        target["logs"] = logs
+
+
+def _error_result(payload: dict, status: int) -> tuple[dict, int]:
+    error_payload = {"error": payload["error"]}
+    _attach_logs(error_payload, payload)
+    return error_payload, status
+
+
 def _successful_result(result: dict) -> dict | None:
     if not isinstance(result.get("output"), str):
         return None
@@ -146,6 +158,10 @@ def _successful_result(result: dict) -> dict | None:
             if not isinstance(formats, dict) or any(fmt not in _DATA_FORMATS for fmt in formats.values()):
                 return None
             response[field] = formats
+    if "logs" in result:
+        if not isinstance(result["logs"], str):
+            return None
+        _attach_logs(response, result)
     return response
 
 
@@ -180,12 +196,19 @@ def _same_value(before, after) -> bool:
 
 
 def _transform_response(result: dict, status: int, job: dict) -> JSONResponse:
+    result = dict(result)
     if status != 200:
+        if not isinstance(result.get("logs"), str) or not result["logs"]:
+            result.pop("logs", None)
         return JSONResponse(result, status_code=status)
+    if "logs" in result:
+        if not isinstance(result["logs"], str):
+            return JSONResponse({"error": "The transformation runner returned an invalid result."}, status_code=422)
+        if not result["logs"]:
+            result.pop("logs", None)
     if job["language"] == "xslt":
         return JSONResponse({**result, "outputFormat": "XML"})
 
-    result = dict(result)
     output = result["output"]
     if result.get("outputFormat") not in _DATA_FORMATS:
         result.pop("outputFormat", None)
@@ -238,7 +261,7 @@ async def _run_remote(raw: bytearray, url: str) -> tuple[dict, int]:
                             return decoded, status
                         return {"error": "The transformation runner returned an invalid result."}, 422
                     if isinstance(result, dict) and isinstance(result.get("error"), str):
-                        return {"error": result["error"]}, status
+                        return _error_result(result, status)
     except httpx.TimeoutException:
         return {"error": "Transformation timed out."}, 504
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, RecursionError, OSError):
@@ -313,7 +336,7 @@ def _decode_result(result: bytes | bytearray) -> tuple[dict, int]:
         output = None
     if isinstance(output, dict):
         if isinstance(output.get("error"), str):
-            return {"error": output["error"]}, 422
+            return _error_result(output, 422)
         decoded = _successful_result(output)
         if decoded is not None:
             return decoded, 200

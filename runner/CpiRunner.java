@@ -23,6 +23,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.SAXParserFactory;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.sax.SAXSource;
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.StringReader;
@@ -37,10 +38,64 @@ import java.util.Map;
 public class CpiRunner {
     private static final String NO_DTD = "http://apache.org/xml/features/disallow-doctype-decl";
     private static final int MAX_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_LOG_BYTES = 64 * 1024;
+
+    private static final class BoundedLogBuffer extends OutputStream {
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        private final int limit;
+        private boolean truncated;
+
+        BoundedLogBuffer(int limit) {
+            this.limit = limit;
+        }
+
+        @Override
+        public synchronized void write(int b) {
+            if (out.size() < limit) {
+                out.write(b);
+            } else {
+                truncated = true;
+            }
+        }
+
+        @Override
+        public synchronized void write(byte[] b, int off, int len) {
+            if (b == null) {
+                throw new NullPointerException();
+            }
+            if (off < 0 || len < 0 || off + len > b.length) {
+                throw new IndexOutOfBoundsException();
+            }
+            int remaining = limit - out.size();
+            if (remaining <= 0) {
+                if (len > 0) {
+                    truncated = true;
+                }
+                return;
+            }
+            int toWrite = Math.min(len, remaining);
+            out.write(b, off, toWrite);
+            if (toWrite < len) {
+                truncated = true;
+            }
+        }
+
+        synchronized String text() {
+            String value = out.toString(StandardCharsets.UTF_8);
+            if (truncated) {
+                return value + "\n...[logs truncated after " + (limit / 1024) + " KiB]";
+            }
+            return value;
+        }
+    }
 
     public static void main(String[] args) {
         PrintStream result = System.out;
-        System.setOut(new PrintStream(OutputStream.nullOutputStream()));
+        PrintStream originalErr = System.err;
+        BoundedLogBuffer logBuffer = new BoundedLogBuffer(MAX_LOG_BYTES);
+        PrintStream logStream = new PrintStream(logBuffer, true, StandardCharsets.UTF_8);
+        System.setOut(logStream);
+        System.setErr(logStream);
         try {
             byte[] data = System.in.readNBytes(MAX_BYTES + 1);
             if (data.length > MAX_BYTES) {
@@ -48,24 +103,39 @@ public class CpiRunner {
             }
             Map<?, ?> job = (Map<?, ?>) new JsonSlurper().setCheckDates(false)
                     .parseText(new String(data, StandardCharsets.UTF_8));
-            Map<String, Object> output = "xslt".equals(job.get("language"))
-                    ? Map.of("output", xslt(job)) : groovy(job);
+            Map<String, Object> output = new LinkedHashMap<>("xslt".equals(job.get("language"))
+                    ? Map.of("output", xslt(job, logStream)) : groovy(job, logStream));
+            logStream.flush();
+            String logs = logBuffer.text();
+            if (!logs.isEmpty()) {
+                output.put("logs", logs);
+            }
             String response = JsonOutput.toJson(output);
             if (response.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
                 throw new IllegalArgumentException("Transformation output exceeded the size limit.");
             }
             result.print(response);
         } catch (Exception e) {
+            logStream.flush();
             String message = e.getMessage();
             if (message == null || message.isBlank()) {
                 message = e.getClass().getSimpleName();
             }
-            result.print(JsonOutput.toJson(Map.of("error", message.substring(0, Math.min(8000, message.length())))));
+            Map<String, Object> errorPayload = new LinkedHashMap<>();
+            errorPayload.put("error", message.substring(0, Math.min(8000, message.length())));
+            String logs = logBuffer.text();
+            if (!logs.isEmpty()) {
+                errorPayload.put("logs", logs);
+            }
+            result.print(JsonOutput.toJson(errorPayload));
+        } finally {
+            System.setOut(result);
+            System.setErr(originalErr);
         }
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> groovy(Map<?, ?> job) {
+    private static Map<String, Object> groovy(Map<?, ?> job, PrintStream logStream) {
         SimpleMessage message = new SimpleMessage();
         message.setBody(job.get("body"));
         message.setHeaders((Map<String, Object>) job.get("headers"));
@@ -77,6 +147,7 @@ public class CpiRunner {
         binding.setVariable("inputMessage", message);
         binding.setVariable("messageLogFactory", new MockMessageLogFactory());
         binding.setVariable("exchange", exchange);
+        binding.setVariable("out", logStream);
         Object transformed = new GroovyShell(binding).evaluate(
                 job.get("script") + "\n\nreturn processData(inputMessage)", "Transformation.groovy");
         if (!(transformed instanceof Message)) {
@@ -143,7 +214,7 @@ public class CpiRunner {
         }
     }
 
-    private static String xslt(Map<?, ?> job) throws Exception {
+    private static String xslt(Map<?, ?> job, PrintStream logStream) throws Exception {
         Processor processor = new Processor(false);
         processor.setConfigurationProperty(Feature.ALLOW_EXTERNAL_FUNCTIONS, false);
         processor.setConfigurationProperty(Feature.ALLOWED_PROTOCOLS, "");
@@ -167,6 +238,12 @@ public class CpiRunner {
         });
         transformer.setResultDocumentHandler(uri -> {
             throw new IllegalArgumentException("Secondary result documents are disabled.");
+        });
+        transformer.setMessageListener((content, terminate, locator) -> {
+            String text = content == null ? "" : content.getStringValue();
+            if (!text.isEmpty()) {
+                logStream.println(text);
+            }
         });
 
         Map<QName, XdmValue> parameters = new LinkedHashMap<>();

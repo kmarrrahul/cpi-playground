@@ -26,7 +26,9 @@ function transformationMixin() {
     showInputPane: true,
     showTransformPane: true,
     showOutputPane: true,
+    showConsolePane: false,
     showRightSidebar: false,
+    consoleLogs: '',
 
     showAddInputModal: false,
     newInputType: '',
@@ -748,6 +750,10 @@ def Message processData(Message message) {
       this.$watch('showInputPane', () => { setTimeout(() => { window._resizeCM(); }, 350) });
       this.$watch('showTransformPane', () => { setTimeout(() => { window._resizeCM(); }, 350) });
       this.$watch('showOutputPane', () => { setTimeout(() => { window._resizeCM(); }, 350) });
+      this.$watch('showConsolePane', () => {
+        setTimeout(() => { window._resizeCM(); }, 50);
+        setTimeout(() => { window._resizeCM(); }, 350);
+      });
       this.$watch('showRightSidebar', () => {
         if (!this.showRightSidebar) {
            setTimeout(() => { window._resizeCM(); }, 350);
@@ -782,19 +788,20 @@ def Message processData(Message message) {
         }, 250);
       });
       window._resizeCM = function() {
-        const main = document.querySelector('main');
-        if (!main) return;
-        // main has p-3 (12px) padding top and bottom
-        const mainPadding = 24; // 12px top + 12px bottom
+        const row = document.getElementById('workspaceRow') || document.querySelector('main');
+        if (!row || !row.clientHeight) return;
+        const rowPadding = row.tagName === 'MAIN' ? 24 : 0;
         const paneHeaderHeight = document.querySelector('#inputEditorWrap')
           ?.previousElementSibling?.offsetHeight || 40;
-        const availableHeight = main.clientHeight - mainPadding - paneHeaderHeight - 2; // 2px for border
+        const fallbackHeight = row.clientHeight - rowPadding - paneHeaderHeight - 2;
 
-        if (availableHeight <= 0) return;
+        if (fallbackHeight <= 0) return;
 
         [window.cmEditors.inputEditor, window.cmEditors.transformEditor, window.cmEditors.outputEditor]
           .forEach(editor => {
-            editor.setSize(null, availableHeight + 'px');
+            const wrapHeight = editor.getWrapperElement?.()?.parentElement?.clientHeight;
+            const targetHeight = wrapHeight > 0 ? wrapHeight : fallbackHeight;
+            editor.setSize(null, targetHeight + 'px');
             editor.refresh();
           });
       };
@@ -937,9 +944,15 @@ def Message processData(Message message) {
        }
     },
     
+    consoleLogLineCount() {
+      if (!this.consoleLogs) return 0;
+      return this.consoleLogs.replace(/\r?\n$/, '').split(/\r?\n/).length;
+    },
+
     clearPane(pane) {
       if (pane === 'input') window.cmEditors.inputEditor.setValue('');
       if (pane === 'transform') window.cmEditors.transformEditor.setValue('');
+      if (pane === 'console') this.consoleLogs = '';
       if (pane === 'output') {
         if (this.activeOutputTab === 'payload') this.outputResult.output = '';
         else {
@@ -955,6 +968,7 @@ def Message processData(Message message) {
       if (pane === 'input') content = window.cmEditors.inputEditor.getValue();
       if (pane === 'transform') content = window.cmEditors.transformEditor.getValue();
       if (pane === 'output') content = window.cmEditors.outputEditor.getValue();
+      if (pane === 'console') content = this.consoleLogs;
       
       navigator.clipboard.writeText(content).then(() => {
         // Optional: show a quick toast or change button text
@@ -966,6 +980,7 @@ def Message processData(Message message) {
       if (pane === 'input') content = window.cmEditors.inputEditor.getValue();
       if (pane === 'transform') content = window.cmEditors.transformEditor.getValue();
       if (pane === 'output') content = window.cmEditors.outputEditor.getValue();
+      if (pane === 'console') content = this.consoleLogs;
 
       const blob = new Blob([content], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
@@ -1031,6 +1046,7 @@ def Message processData(Message message) {
               outputFormat: result.outputFormat,
               headerFormats: result.headerFormats,
               exchangePropertyFormats: result.exchangePropertyFormats,
+              logs: typeof result.logs === 'string' ? result.logs : '',
               headers: result.headers && typeof result.headers === 'object' && !Array.isArray(result.headers)
                 ? result.headers : {},
               exchangeProperties: result.exchangeProperties &&
@@ -1038,6 +1054,7 @@ def Message processData(Message message) {
                 ? result.exchangeProperties : {},
             }
           : { error: result.error || `Transformation failed (HTTP ${response.status}).`,
+              logs: typeof result.logs === 'string' ? result.logs : '',
               unavailable: response.status === 503 };
       } catch {
         return { error: 'Could not reach the CPI transformation API.', unavailable: true };
@@ -1055,6 +1072,7 @@ def Message processData(Message message) {
     },
 
     showTransformResult(result) {
+      this.consoleLogs = typeof result.logs === 'string' ? result.logs : '';
       this.outputResult = result.error
         ? { output: `Error: ${result.error}`, headers: {}, exchangeProperties: {} }
         : {

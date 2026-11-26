@@ -149,6 +149,63 @@ class TransformApiTest(unittest.TestCase):
         self.assertEqual(job["properties"], {"Count": 2})
         self.assertEqual(job["body"], "a,b\n1,2")
 
+    def test_api_forwards_non_empty_logs_and_omits_empty_logs(self):
+        with (
+            patch.dict(os.environ, {"CPI_RUNNER_IMAGE": "test-runner", "CPI_RUNNER_URL": ""}),
+            patch.object(transformation.shutil, "which", return_value="docker"),
+            patch.object(transformation, "_run_isolated", return_value=({
+                "output": EXPECTED_GROOVY, "headers": {}, "exchangeProperties": {},
+                "logs": "step 1\nstep 2\n",
+            }, 200)),
+        ):
+            with_logs = self.client.post(ENDPOINT, json=GROOVY_REQUEST)
+        self.assertEqual(with_logs.status_code, 200)
+        self.assertEqual(with_logs.json()["logs"], "step 1\nstep 2\n")
+
+        with (
+            patch.dict(os.environ, {"CPI_RUNNER_IMAGE": "test-runner", "CPI_RUNNER_URL": ""}),
+            patch.object(transformation.shutil, "which", return_value="docker"),
+            patch.object(transformation, "_run_isolated", return_value=({
+                "output": EXPECTED_GROOVY, "headers": {}, "exchangeProperties": {},
+                "logs": "",
+            }, 200)),
+        ):
+            without_logs = self.client.post(ENDPOINT, json=GROOVY_REQUEST)
+        self.assertEqual(without_logs.status_code, 200)
+        self.assertNotIn("logs", without_logs.json())
+
+        with (
+            patch.dict(os.environ, {"CPI_RUNNER_IMAGE": "test-runner", "CPI_RUNNER_URL": ""}),
+            patch.object(transformation.shutil, "which", return_value="docker"),
+            patch.object(transformation, "_run_isolated", return_value=({
+                "error": "Failed halfway", "logs": "partial log\n",
+            }, 422)),
+        ):
+            errored = self.client.post(ENDPOINT, json=GROOVY_REQUEST)
+        self.assertEqual(errored.status_code, 422)
+        self.assertEqual(errored.json(), {"error": "Failed halfway", "logs": "partial log\n"})
+
+        with (
+            patch.dict(os.environ, {"CPI_RUNNER_IMAGE": "test-runner", "CPI_RUNNER_URL": ""}),
+            patch.object(transformation.shutil, "which", return_value="docker"),
+            patch.object(transformation, "_run_isolated", return_value=({
+                "output": EXPECTED_GROOVY, "headers": {}, "exchangeProperties": {},
+                "logs": 123,
+            }, 200)),
+        ):
+            invalid_logs = self.client.post(ENDPOINT, json=GROOVY_REQUEST)
+        self.assertEqual(invalid_logs.status_code, 422)
+
+    def test_index_renders_hidden_console_panel_and_view_toggle(self):
+        from app import main as app_main
+
+        with TestClient(app_main.app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
+            response = client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("showConsolePane", response.text)
+        self.assertIn('aria-label="Execution Console"', response.text)
+        self.assertIn('id="workspaceRow"', response.text)
+
     def test_api_preserves_java_payload_output_format(self):
         java_output = '{"id":"Q-100"}'
         with (
@@ -392,6 +449,105 @@ class LocalRunnerTest(unittest.TestCase):
             self.assertEqual(ElementTree.fromstring(xslt.json()["output"]).text, EXPECTED_XML)
             self.assertEqual(xslt.json()["outputFormat"], "XML")
 
+    def test_local_runner_captures_logs_for_groovy_and_xslt(self):
+        app = FastAPI()
+        app.include_router(transformation.router)
+        groovy_script = """
+import com.sap.gateway.ip.core.customdev.util.Message
+import org.slf4j.LoggerFactory
+
+def Message processData(Message message) {
+    def logger = LoggerFactory.getLogger('cpi.test.logger')
+    println 'stdout line'
+    System.err.println 'stderr line'
+    logger.info('slf4j info line')
+    def log = messageLogFactory.getMessageLog(message)
+    log?.setStringProperty('Step', 'one')
+    log?.addAttachmentAsString('Trace', 'hello attachment', 'text/plain')
+    message.setBody('clean-body')
+    return message
+}
+"""
+        xslt_script = """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+    <xsl:template match="/">
+        <xsl:message>xslt trace line</xsl:message>
+        <out><xsl:value-of select="/root/text()"/></out>
+    </xsl:template>
+</xsl:stylesheet>
+"""
+        with (
+            TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client,
+            patch.dict(os.environ, {"CPI_RUNNER_MODE": "local", "CPI_RUNNER_IMAGE": "", "CPI_RUNNER_URL": ""}),
+        ):
+            groovy_res = client.post(ENDPOINT, json={
+                "transformation_type": "groovy",
+                "transform_script": groovy_script,
+                "input_payload": "input",
+            })
+            self.assertEqual(groovy_res.status_code, 200)
+            groovy_body = groovy_res.json()
+            self.assertEqual(groovy_body["output"], "clean-body")
+            self.assertIn("stdout line", groovy_body["logs"])
+            self.assertIn("stderr line", groovy_body["logs"])
+            self.assertIn("slf4j info line", groovy_body["logs"])
+            self.assertIn("[MessageLog.prop] Step=one", groovy_body["logs"])
+            self.assertIn("[MessageLog] Trace: hello attachment", groovy_body["logs"])
+
+            xslt_res = client.post(ENDPOINT, json={
+                "transformation_type": "xslt",
+                "transform_script": xslt_script,
+                "input_payload": "<root>ok</root>",
+            })
+            self.assertEqual(xslt_res.status_code, 200)
+            xslt_body = xslt_res.json()
+            self.assertEqual(ElementTree.fromstring(xslt_body["output"]).text, "ok")
+            self.assertIn("xslt trace line", xslt_body["logs"])
+
+    def test_local_runner_truncates_excessive_logs_and_preserves_error_logs(self):
+        app = FastAPI()
+        app.include_router(transformation.router)
+        noisy_script = """
+import com.sap.gateway.ip.core.customdev.util.Message
+
+def Message processData(Message message) {
+    def chunk = 'X' * 1024
+    80.times { println chunk }
+    message.setBody('done')
+    return message
+}
+"""
+        failing_script = """
+import com.sap.gateway.ip.core.customdev.util.Message
+
+def Message processData(Message message) {
+    println 'before failure'
+    throw new RuntimeException('boom from script')
+}
+"""
+        with (
+            TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client,
+            patch.dict(os.environ, {"CPI_RUNNER_MODE": "local", "CPI_RUNNER_IMAGE": "", "CPI_RUNNER_URL": ""}),
+        ):
+            noisy = client.post(ENDPOINT, json={
+                "transformation_type": "groovy",
+                "transform_script": noisy_script,
+                "input_payload": "in",
+            })
+            self.assertEqual(noisy.status_code, 200)
+            self.assertEqual(noisy.json()["output"], "done")
+            self.assertIn("...[logs truncated after 64 KiB]", noisy.json()["logs"])
+
+            failed = client.post(ENDPOINT, json={
+                "transformation_type": "groovy",
+                "transform_script": failing_script,
+                "input_payload": "in",
+            })
+            self.assertEqual(failed.status_code, 422)
+            failed_body = failed.json()
+            self.assertIn("boom from script", failed_body["error"])
+            self.assertIn("before failure", failed_body["logs"])
+
     def test_pass_through_retains_payload_and_per_property_formats(self):
         app = FastAPI()
         app.include_router(transformation.router)
@@ -597,7 +753,10 @@ Message processData(Message message) {
 """,
             "input_payload": "payload\nignored",
         })
-        self.assertEqual(result, {"output": "payload", "headers": {}, "exchangeProperties": {}})
+        self.assertEqual(result["output"], "payload")
+        self.assertEqual(result["headers"], {})
+        self.assertEqual(result["exchangeProperties"], {})
+        self.assertEqual(result["logs"].splitlines(), ["[MessageLog] result: payload"])
 
     def test_groovy_returns_updated_headers_and_exchange_properties(self):
         result = self.run_fixture({
