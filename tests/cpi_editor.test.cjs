@@ -1019,3 +1019,171 @@ test('Console pane starts hidden and displays, counts, and clears execution logs
   assert.match(template, /showConsolePane\s*=\s*!showConsolePane/);
   assert.match(template, /id="workspaceRow"[\s\S]*?<section[^>]*aria-label="Execution Console"/);
 });
+
+test('XSLTDebugX #share fragments switch to XSLT mode, map headers and properties, and clean the URL', async () => {
+  const xsltNs = 'http://www.w3.org/1999/XSL/Transform';
+  const stylesheet = `<xsl:stylesheet version="3.0" xmlns:xsl="${xsltNs}"/>`;
+  const domParser = class {
+    parseFromString(text) {
+      if (text === stylesheet) {
+        const makeParam = (name, asValue = '') => ({
+          namespaceURI: xsltNs,
+          localName: 'param',
+          children: [],
+          textContent: '',
+          lookupNamespaceURI: prefix => (prefix === 'p' ? 'urn:params' : null),
+          getAttribute(attr) {
+            if (attr === 'name') return name;
+            if (attr === 'as') return asValue;
+            return '';
+          },
+        });
+        return {
+          documentElement: {
+            namespaceURI: xsltNs,
+            localName: 'stylesheet',
+            children: [
+              makeParam('p:label', 'xs:string'),
+              makeParam('extra', 'document-node()'),
+              makeParam('region', ''),
+            ],
+            lookupNamespaceURI: prefix => (prefix === 'p' ? 'urn:params' : null),
+          },
+          getElementsByTagNameNS: () => [],
+          getElementsByTagName: () => [],
+        };
+      }
+      const validXml = text.trim() === '<n><item>1</item></n>' || text.trim() === '<ctx>ok</ctx>';
+      return {
+        documentElement: { localName: validXml ? 'root' : 'parsererror' },
+        getElementsByTagNameNS: () => (validXml ? [] : [{}]),
+        getElementsByTagName: () => [],
+      };
+    }
+  };
+
+  const sharePayload = {
+    xml: '<order><id>ORD-42</id></order>',
+    xslt: stylesheet,
+    headers: [
+      { name: 'p:label', value: '<literal>text</literal>' },
+      { name: 'region', value: 'EMEA' },
+      { name: 'payload', value: 'header-param' },
+    ],
+    properties: [
+      { name: 'region', value: 'APAC' },
+      { name: 'extra', value: '<n><item>1</item></n>' },
+      { name: 'ctxXml', value: '<ctx>ok</ctx>' },
+      { name: 'brokenSnippet', value: '<unclosed' },
+    ],
+  };
+  const encoded = deflateRawSync(JSON.stringify(sharePayload)).toString('base64url');
+  const { mixin, inputEditor, transformEditor, windowObject, cpiCalls, aiCalls } = setup({
+    domParser,
+    hash: `#share/${encoded}`,
+    basePath: '/agents/cpi-playground/',
+  });
+  windowObject.location.pathname = '/agents/cpi-playground/share/';
+  mixin.consoleLogs = 'stale console line\n';
+
+  await mixin._importXsltShareFragment();
+
+  assert.equal(windowObject.location.pathname, '/agents/cpi-playground/');
+  assert.equal(windowObject.location.hash, '');
+  assert.equal(mixin.importNoticeIsError, false);
+  assert.match(mixin.importNotice, /Review the script and inputs/);
+  assert.equal(mixin.transformationType, 'xslt');
+  assert.equal(mixin.consoleLogs, '');
+  assert.equal(transformEditor.getValue(), stylesheet);
+  assert.equal(inputEditor.getValue(), '<order><id>ORD-42</id></order>');
+  assert.equal(mixin.inputs[0].format, 'XML');
+
+  const params = Object.fromEntries(
+    mixin.inputs.filter(input => input.role === 'xsltParam').map(input => [input.id, input])
+  );
+  assert.equal(params['Q{urn:params}label'].label, 'p:label');
+  assert.equal(params['Q{urn:params}label'].format, 'TXT');
+  assert.equal(params['Q{urn:params}label'].content, '<literal>text</literal>');
+  assert.equal(params.extra.format, 'XML');
+  assert.equal(params.extra.content, '<n><item>1</item></n>');
+  assert.equal(params.region.format, 'TXT');
+  assert.equal(params.region.content, 'APAC');
+  assert.equal(params['Q{}payload'].content, 'header-param');
+  assert.equal(params.ctxXml.format, 'XML');
+  assert.equal(params.brokenSnippet.format, 'TXT');
+
+  const req = mixin.getTransformRequest();
+  assert.equal(req.transformation_type, 'xslt');
+  assert.ok(req.inputs.length <= 65);
+  assert.deepEqual([cpiCalls.length, aiCalls.length], [0, 0]);
+});
+
+test('XSLTDebugX #share caps trace metadata at 64 parameters and rejects invalid fragments safely', async () => {
+  const xsltNs = 'http://www.w3.org/1999/XSL/Transform';
+  const stylesheet = `<xsl:stylesheet version="3.0" xmlns:xsl="${xsltNs}"/>`;
+  const domParser = class {
+    parseFromString(text) {
+      if (text !== stylesheet) {
+        return { documentElement: null, getElementsByTagNameNS: () => [], getElementsByTagName: () => [] };
+      }
+      const makeParam = name => ({
+        namespaceURI: xsltNs,
+        localName: 'param',
+        children: [],
+        textContent: '',
+        getAttribute: attr => (attr === 'name' ? name : ''),
+      });
+      return {
+        documentElement: {
+          namespaceURI: xsltNs,
+          localName: 'stylesheet',
+          children: [makeParam('declaredLast'), makeParam('declaredMissing')],
+          lookupNamespaceURI: () => null,
+        },
+        getElementsByTagNameNS: () => [],
+        getElementsByTagName: () => [],
+      };
+    }
+  };
+
+  const manyProperties = Array.from({ length: 70 }, (_, idx) => ({ name: `prop_${idx}`, value: `v${idx}` }));
+  manyProperties.push({ name: 'declaredLast', value: 'kept' });
+  const encodedCapped = deflateRawSync(JSON.stringify({
+    xml: '<in/>',
+    xslt: stylesheet,
+    headers: [],
+    properties: manyProperties,
+  })).toString('base64url');
+  const capped = setup({ domParser, hash: `#share/${encodedCapped}` });
+  await capped.mixin._importXsltShareFragment();
+  assert.equal(capped.mixin.importNoticeIsError, false);
+  assert.match(capped.mixin.importNotice, /first 64 XSLT parameters/);
+  assert.ok(capped.mixin.inputs.length <= 65);
+  const cappedParams = capped.mixin.inputs.filter(i => i.role === 'xsltParam');
+  assert.equal(cappedParams.find(i => i.label === 'declaredLast')?.content, 'kept');
+  assert.ok(cappedParams.some(i => i.label === 'declaredMissing'));
+
+  const omittedBodyEncoded = deflateRawSync(JSON.stringify({
+    xml: '',
+    xslt: '',
+    headers: [],
+    properties: [],
+  })).toString('base64url');
+  const omitted = setup({ hash: `#share/${omittedBodyEncoded}` });
+  await omitted.mixin._importXsltShareFragment();
+  assert.equal(omitted.mixin.importNoticeIsError, false);
+  assert.match(omitted.mixin.importNotice, /XSLT script was omitted/);
+  assert.match(omitted.mixin.importNotice, /Message body was omitted/);
+
+  const badShape = deflateRawSync(JSON.stringify({ input: { body: '<x/>' } })).toString('base64url');
+  for (const hash of ['#share/bad', `#share/${badShape}`]) {
+    const { mixin, inputEditor, windowObject } = setup({ hash });
+    mixin._refreshInputEditor();
+    const original = inputEditor.getValue();
+    await mixin._importXsltShareFragment();
+    assert.equal(windowObject.location.hash, '');
+    assert.equal(mixin.importNoticeIsError, true);
+    assert.match(mixin.importNotice, /Invalid or incomplete XSLT share link/);
+    assert.equal(inputEditor.getValue(), original);
+  }
+});

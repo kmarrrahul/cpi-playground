@@ -91,30 +91,18 @@ const takeLegacyTraceImport = (() => {
     const encoded = token;
     token = null;
     const invalid = 'Invalid or incomplete legacy trace link.';
-    if (!/^[A-Za-z0-9_-]{32,}$/.test(encoded)) return { error: invalid };
+    const decoded = typeof decodeDeflateBase64UrlJson === 'function'
+      ? await decodeDeflateBase64UrlJson(encoded, {
+          minLength: 32,
+          invalidError: invalid,
+          unsupportedError: 'This browser cannot open legacy trace links. Use Trace Bridge or a newer browser.',
+          limitError: 'The legacy trace import exceeds the 5 MB limit.',
+        })
+      : { error: invalid };
+    if (decoded.error) return decoded;
 
-    let inflater;
     try {
-      inflater = new DecompressionStream('deflate-raw');
-    } catch {
-      return { error: 'This browser cannot open legacy trace links. Use Trace Bridge or a newer browser.' };
-    }
-
-    let reader;
-    try {
-      const bytes = Uint8Array.from(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
-      reader = new Blob([bytes]).stream().pipeThrough(inflater).getReader();
-      const decoder = new TextDecoder('utf-8', { fatal: true });
-      let size = 0;
-      let json = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > 5_000_000) return { error: 'The legacy trace import exceeds the 5 MB limit.' };
-        json += decoder.decode(value, { stream: true });
-      }
-      const { input, script } = JSON.parse(json + decoder.decode());
+      const { input, script } = decoded.data;
       if (!isRecord(input) || !Object.hasOwn(input, 'body') || !isRecord(input.headers) ||
           !isRecord(input.properties) || !isRecord(script) || typeof script.code !== 'string' ||
           typeof script.function !== 'string') return { error: invalid };
@@ -132,8 +120,6 @@ const takeLegacyTraceImport = (() => {
       };
     } catch {
       return { error: invalid };
-    } finally {
-      if (reader) await reader.cancel().catch(() => {});
     }
   };
 })();

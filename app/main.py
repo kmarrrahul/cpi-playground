@@ -73,14 +73,20 @@ async def index(request: Request):
     return _render_playground(request)
 
 
+@app.get("/share", include_in_schema=False)
+@app.get("/share/", include_in_schema=False)
+async def xslt_share_import(request: Request):
+    return _render_playground(request, no_store=True)
+
+
 @app.get("/{legacy_token}", include_in_schema=False)
 async def legacy_trace_import(request: Request, legacy_token: str):
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,}", legacy_token):
         raise HTTPException(status_code=404)
-    return _render_playground(request, legacy_import=True)
+    return _render_playground(request, legacy_import=True, no_store=True)
 
 
-def _render_playground(request: Request, *, legacy_import: bool = False):
+def _render_playground(request: Request, *, legacy_import: bool = False, no_store: bool = False):
     return templates.TemplateResponse(request, "index.html", {
         "base_path": _BASE_PATH,
         "legacy_import": legacy_import,
@@ -88,4 +94,4 @@ def _render_playground(request: Request, *, legacy_import: bool = False):
         "enable_antigravity": _build_arg_enabled("ENABLE_ANTIGRAVITY"),
         "enable_claude": _build_arg_enabled("ENABLE_CLAUDE"),
         "enable_codex": _build_arg_enabled("ENABLE_CODEX"),
-    }, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"} if legacy_import else None)
+    }, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"} if (legacy_import or no_store) else None)

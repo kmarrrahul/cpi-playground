@@ -1,5 +1,45 @@
 // Transformation editor and AI interaction mixin
 
+async function decodeDeflateBase64UrlJson(encoded, {
+  minLength = 8,
+  maxBytes = 5_000_000,
+  invalidError = 'Invalid or incomplete trace link.',
+  unsupportedError = 'This browser cannot open compressed trace links. Use a newer browser or Trace Bridge.',
+  limitError = 'The trace import exceeds the 5 MB limit.',
+} = {}) {
+  const pattern = new RegExp(`^[A-Za-z0-9_-]{${minLength},}={0,2}$`);
+  if (typeof encoded !== 'string' || !pattern.test(encoded)) return { error: invalidError };
+
+  let inflater;
+  try {
+    inflater = new DecompressionStream('deflate-raw');
+  } catch {
+    return { error: unsupportedError };
+  }
+
+  let reader;
+  try {
+    const normalized = encoded.replaceAll('-', '+').replaceAll('_', '/');
+    const bytes = Uint8Array.from(atob(normalized), char => char.charCodeAt(0));
+    reader = new Blob([bytes]).stream().pipeThrough(inflater).getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let size = 0;
+    let json = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) return { error: limitError };
+      json += decoder.decode(value, { stream: true });
+    }
+    return { data: JSON.parse(json + decoder.decode()) };
+  } catch {
+    return { error: invalidError };
+  } finally {
+    if (reader) await reader.cancel().catch(() => {});
+  }
+}
+
 function transformationMixin() {
   return {
     inputEditor: null,
@@ -333,7 +373,7 @@ function transformationMixin() {
             });
           } else {
             importedInputs.push({
-              id: captured.name,
+              id: captured.name === 'payload' ? 'Q{}payload' : captured.name,
               label: captured.name,
               role: 'xsltParam',
               format: captured.format,
@@ -352,6 +392,7 @@ function transformationMixin() {
       this.activeInputIds[context.transformationType] = 'payload';
       this.transformationScripts[context.transformationType] = context.script;
       this.outputResult = { output: '', headers: {}, exchangeProperties: {} };
+      this.consoleLogs = '';
       this.activeOutputTab = 'payload';
       this.showInputPane = true;
       this.showTransformPane = true;
@@ -412,6 +453,158 @@ function transformationMixin() {
       const warning = legacy.context && legacy.functionName !== 'processData'
         ? ' This script specifies a different entry point; the runner calls processData.' : '';
       this._applyTraceImport(legacy.error ? legacy : this._normalizeCapturedContext({ version: 1, context: legacy.context }), warning);
+    },
+
+    _isWellFormedXml(value) {
+      if (typeof value !== 'string') return false;
+      const trimmed = value.trim();
+      if (!trimmed.startsWith('<') || /<!DOCTYPE\b/i.test(value) || typeof DOMParser !== 'function') {
+        return false;
+      }
+      try {
+        const doc = new DOMParser().parseFromString(value, 'application/xml');
+        if (!doc?.documentElement || doc.documentElement.localName === 'parsererror') return false;
+        if (doc.getElementsByTagNameNS?.('http://www.mozilla.org/newlayout/xml/parsererror.xml', 'parsererror')?.length) {
+          return false;
+        }
+        return !doc.getElementsByTagName?.('parsererror')?.length;
+      } catch {
+        return false;
+      }
+    },
+
+    _parseXsltSharePayload(data) {
+      const invalid = 'Invalid or incomplete XSLT share link.';
+      const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+      if (!isRecord(data) || typeof data.xml !== 'string' || typeof data.xslt !== 'string') {
+        return { error: invalid };
+      }
+
+      const toPairs = (collection) => {
+        if (collection === undefined) return { pairs: [], ok: true };
+        if (Array.isArray(collection)) {
+          const pairs = [];
+          for (const item of collection) {
+            if (!isRecord(item) || typeof item.name !== 'string') return { pairs: [], ok: false };
+            const name = item.name.trim();
+            if (name && name.length <= 256) pairs.push([name, item.value]);
+          }
+          return { pairs, ok: true };
+        }
+        if (isRecord(collection)) {
+          return {
+            pairs: Object.entries(collection)
+              .map(([name, value]) => [name.trim(), value])
+              .filter(([name]) => name && name.length <= 256),
+            ok: true,
+          };
+        }
+        return { pairs: [], ok: false };
+      };
+
+      const headerList = toPairs(data.headers);
+      const propertyList = toPairs(data.properties);
+      if (!headerList.ok || !propertyList.ok) return { error: invalid };
+
+      const merged = new Map([...headerList.pairs, ...propertyList.pairs]);
+      const parsed = data.xslt.trim() ? this._parseXsltParamDeclarations(data.xslt) : null;
+      const declaredByName = new Map();
+      const localMatches = new Map();
+      if (parsed) {
+        for (const [qname, info] of parsed.declarations) {
+          const asAttr = info.param.getAttribute?.('as')?.trim() || '';
+          const declaredFormat = /^(?:document-node|node)\s*\(/.test(asAttr) ? 'XML' : (asAttr ? 'TXT' : null);
+          const entry = { qname, label: info.label, format: declaredFormat };
+          declaredByName.set(info.label, entry);
+          declaredByName.set(qname, entry);
+          const local = qname.replace(/^Q\{[^}]*\}/, '');
+          if (!localMatches.has(local)) localMatches.set(local, entry);
+          else localMatches.set(local, null);
+        }
+        for (const [local, entry] of localMatches) {
+          if (entry && !declaredByName.has(local)) declaredByName.set(local, entry);
+        }
+      }
+
+      const matched = [];
+      const extras = [];
+      const matchedDeclaredQnames = new Set();
+      for (const [name, rawValue] of merged) {
+        const content = rawValue === null || rawValue === undefined ? ''
+          : typeof rawValue === 'string' ? rawValue
+          : typeof rawValue === 'object' ? JSON.stringify(rawValue) : String(rawValue);
+        const declared = declaredByName.get(name) ?? null;
+        let format;
+        if (declared?.format === 'TXT') format = 'TXT';
+        else format = this._isWellFormedXml(content) ? 'XML' : 'TXT';
+        const entry = { name: declared?.label ?? name, format, content };
+        if (declared) {
+          matchedDeclaredQnames.add(declared.qname);
+          matched.push(entry);
+        } else {
+          extras.push(entry);
+        }
+      }
+
+      const unmatchedDeclaredCount = parsed
+        ? [...parsed.declarations.keys()].filter(qname => !matchedDeclaredQnames.has(qname)).length
+        : 0;
+      const extraSlots = Math.max(0, 64 - unmatchedDeclaredCount - matched.length);
+      const xsltParams = [...matched, ...extras.slice(0, extraSlots)];
+
+      const warnings = [];
+      if (!data.xslt.trim()) {
+        warnings.push(' XSLT script was omitted from the share link; enter or generate a stylesheet.');
+      }
+      if (!data.xml.trim()) {
+        warnings.push(' Message body was omitted from the share link; enter an XML payload before transforming.');
+      }
+      if (extras.length > extraSlots) {
+        warnings.push(' Showing the first 64 XSLT parameters (matching declared <xsl:param> names first).');
+      }
+
+      return {
+        context: {
+          transformationType: 'xslt',
+          script: data.xslt,
+          payload: { format: 'XML', content: data.xml },
+          xsltParams,
+        },
+        warning: warnings.join(''),
+      };
+    },
+
+    async _importXsltShareFragment() {
+      const hash = window.location?.hash || '';
+      if (!hash.startsWith('#share/')) return;
+      const encoded = hash.slice('#share/'.length);
+      const basePath = typeof document !== 'undefined' && document?.baseURI
+        ? new URL(document.baseURI).pathname
+        : '/';
+      const cleanUrl = /(?:^|\/)share\/?$/.test(window.location.pathname || '')
+        ? basePath
+        : (window.location.origin || '') + (window.location.pathname || '/') + (window.location.search || '');
+      window.history?.replaceState?.(window.history.state, '', cleanUrl);
+
+      const decoded = await decodeDeflateBase64UrlJson(encoded, {
+        minLength: 8,
+        invalidError: 'Invalid or incomplete XSLT share link.',
+        unsupportedError: 'This browser cannot open XSLT share links. Use Trace Bridge or a newer browser.',
+        limitError: 'The XSLT share import exceeds the 5 MB limit.',
+      });
+      if (decoded.error) {
+        this._applyTraceImport({ error: decoded.error });
+        return;
+      }
+      const share = this._parseXsltSharePayload(decoded.data);
+      if (share.error) {
+        this._applyTraceImport({ error: share.error });
+        return;
+      }
+      this._applyTraceImport(
+        this._normalizeCapturedContext({ version: 1, context: share.context }),
+        share.warning
+      );
     },
 
     _postCpiPlaygroundReady(transferId) {
@@ -573,6 +766,35 @@ def Message processData(Message message) {
       return found;
     },
 
+    _parseXsltParamDeclarations(script) {
+      if (!script.trim() || /<!DOCTYPE\b/i.test(script) || typeof DOMParser !== 'function') return null;
+      const ns = 'http://www.w3.org/1999/XSL/Transform';
+      const doc = new DOMParser().parseFromString(script, 'application/xml');
+      const root = doc.documentElement;
+      if (root?.namespaceURI !== ns || !['stylesheet', 'transform', 'package'].includes(root.localName)
+          || doc.getElementsByTagNameNS?.('http://www.mozilla.org/newlayout/xml/parsererror.xml', 'parsererror')?.length) {
+        return null;
+      }
+      const qualifiedName = (name, node) => {
+        const expanded = /^(?:Q)?\{([^}]*)\}(.+)$/.exec(name);
+        if (expanded) return `Q{${expanded[1]}}${expanded[2]}`;
+        if (!name.includes(':')) return `Q{}${name}`;
+        const [prefix, local] = name.split(':');
+        const uri = node.lookupNamespaceURI(prefix);
+        return uri && local ? `Q{${uri}}${local}` : null;
+      };
+      const declarations = new Map();
+      for (const param of root.children) {
+        if (param.namespaceURI !== ns || param.localName !== 'param' ||
+            ['yes', 'true', '1'].includes(param.getAttribute('static'))) continue;
+        const label = param.getAttribute('name')?.trim();
+        if (!label) continue;
+        const name = qualifiedName(label, param);
+        if (name) declarations.set(name, { param, label });
+      }
+      return { root, qualifiedName, declarations };
+    },
+
     _withDetectedInputs(script, inputs) {
       const updated = [...inputs];
       if (this.transformationType === 'groovy') {
@@ -601,29 +823,9 @@ def Message processData(Message message) {
         }
       } else {
         if (!script.trim()) return updated.filter(input => !input.detected || input.role !== 'xsltParam');
-        if (/<!DOCTYPE\b/i.test(script)) return updated;
-        const ns = 'http://www.w3.org/1999/XSL/Transform';
-        const doc = new DOMParser().parseFromString(script, 'application/xml');
-        const root = doc.documentElement;
-        if (root?.namespaceURI !== ns || !['stylesheet', 'transform', 'package'].includes(root.localName)
-            || doc.getElementsByTagNameNS('http://www.mozilla.org/newlayout/xml/parsererror.xml', 'parsererror').length) return updated;
-        const qualifiedName = (name, node) => {
-          const expanded = /^(?:Q)?\{([^}]*)\}(.+)$/.exec(name);
-          if (expanded) return `Q{${expanded[1]}}${expanded[2]}`;
-          if (!name.includes(':')) return `Q{}${name}`;
-          const [prefix, local] = name.split(':');
-          const uri = node.lookupNamespaceURI(prefix);
-          return uri && local ? `Q{${uri}}${local}` : null;
-        };
-        const declarations = new Map();
-        for (const param of root.children) {
-          if (param.namespaceURI !== ns || param.localName !== 'param' ||
-              ['yes', 'true', '1'].includes(param.getAttribute('static'))) continue;
-          const label = param.getAttribute('name')?.trim();
-          if (!label) continue;
-          const name = qualifiedName(label, param);
-          if (name) declarations.set(name, { param, label });
-        }
+        const parsed = this._parseXsltParamDeclarations(script);
+        if (!parsed) return updated;
+        const { root, qualifiedName, declarations } = parsed;
         const retained = updated.filter(input => !input.detected || input.role !== 'xsltParam'
           || declarations.has(qualifiedName(input.id, root)));
         for (const [name, { param, label }] of declarations) {
@@ -812,6 +1014,7 @@ def Message processData(Message message) {
       window.addEventListener('resize', () => { window._resizeCM(); });
       this.initCpiPlaygroundImportBridge();
       void this._importLegacyTrace();
+      void this._importXsltShareFragment();
     },
     
     switchInputTab(id) {

@@ -116,6 +116,21 @@ def test_legacy_trace_path_serves_playground_without_echoing_token(monkeypatch):
         assert '<base href="/agents/cpi-playground/"' in client.get(f"/{token}").text
 
 
+def test_xslt_share_route_serves_playground_with_base_path_and_cache_headers(monkeypatch):
+    from app import main
+
+    with TestClient(main.app) as client:
+        for path in ("/share", "/share/"):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert "legacy-trace-import.js" not in response.text
+            assert response.headers["cache-control"] == "no-store"
+            assert response.headers["referrer-policy"] == "no-referrer"
+
+        monkeypatch.setattr(main, "_BASE_PATH", "/agents/cpi-playground/")
+        assert '<base href="/agents/cpi-playground/"' in client.get("/share/").text
+
+
 class TransformApiTest(unittest.TestCase):
     def setUp(self):
         config = patch.dict(os.environ, {"CPI_RUNNER_MODE": ""})

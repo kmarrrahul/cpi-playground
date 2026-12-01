@@ -107,6 +107,23 @@ data. Prefer the updated extension's Trace Bridge for sensitive or large traces:
 URL limits may apply, and the original extension cannot recover data it
 omitted or truncated. Legacy import requires browser support for raw DEFLATE.
 
+### XSLTDebugX IDE Custom URL import
+
+In CPI Helper's **XSLTDebugX IDE** plugin settings, choose **Custom URL** under
+**External XSLT IDE** and set it to the Playground base URL with a trailing slash
+(for example `http://localhost:8080/` or
+`https://cpi-playground.example.com/agents/cpi-playground/`, or with `/share/`
+appended). XSLTDebugX opens the URL with `#share/<encoded>` containing raw-DEFLATE
+compressed `{ xml, xslt, headers, properties }` data.
+
+Playground removes the `#share/...` fragment (and any `/share/` suffix) from the
+address bar and decodes it in the browser. It switches to **XSLT** mode, loads
+the XML payload and stylesheet into the editors without running execution or AI,
+and maps captured headers and exchange properties into **XSLT Params** (matching
+declared `<xsl:param>` names and `document-node()`/`node()` XML values first, up
+to the 64-parameter API limit). Like legacy Groovy URLs, `#share/` import
+requires browser support for raw DEFLATE.
+
 ## Transformation API
 
 `POST /api/cpi/transform` accepts `transformation_type` (`groovy` or `xslt`), `transform_script`, and `inputs`. Each input has `id`, `role`, `format`, and `content`:
