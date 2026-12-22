@@ -24,7 +24,7 @@ $env:CPI_RUNNER_MODE = 'local'
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8080 --reload --no-proxy-headers
 ```
 
-Run from the repository root with JDK 17 on `PATH` and open `http://127.0.0.1:8080`. The transformation API runs Java with `runner/groovy-runner.jar` from this project; Docker isn't needed. On Windows, use a current Python patch release.
+Run from the repository root with JDK 17 on `PATH` and open `http://127.0.0.1:8080`. The transformation API runs Java with `runner/groovy-runner.jar` from this project (from [integration-script-runner `v1.0.0`](https://github.com/kmarrrahul/integration-script-runner/releases/tag/v1.0.0), SHA-256 `4c68140b16b53a40b275062699d8de1744493d4a02bbd480f32a35319ae4d5c8`); Docker isn't needed. On Windows, use a current Python patch release.
 
 **Local mode is for trusted scripts only.** Groovy runs with your user's filesystem and network permissions, so review AI-generated scripts before running them. Turn off **Auto-run Transform** and **Agent Auto Recover** if you want to review first. Do not expose local mode through a reverse proxy or shared server. To enable GitHub OAuth, configure `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, and `GITHUB_OAUTH_REDIRECT_URI`.
 
