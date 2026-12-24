@@ -48,7 +48,13 @@ Grouped built-in fictional examples for **Groovy**, **Groovy (UDF)** (`Scalar`, 
 
 One-click trace import using the **GroovyDebugX IDE Plugin** inside the **SAP CPI Helper** browser extension (sample data redacted for documentation).
 
-### 1. Open Trace List in SAP CPI Helper
+### 1. Enable Plugin & Set Custom URL
+
+Open **CPI Helper → Manage Plugins**, locate **GroovyDebugX IDE**, select **Custom URL** under **External Groovy IDE**, enter your CPI Playground base URL (with trailing slash), and click **Activate**.
+
+![GroovyDebugX IDE plugin configuration with Custom URL](screenshots/GroovyDebugX_Plugin_Setup.png)
+
+### 2. Open Trace List in SAP CPI Helper
 
 Click the **`{}`** (curly-braces) Groovy debug action next to a traced execution in the CPI Helper popup.
 
@@ -56,13 +62,13 @@ Click the **`{}`** (curly-braces) Groovy debug action next to a traced execution
 
 ![SAP CPI Helper curly-braces Groovy debug icon highlighted](screenshots/GroovyDebugX_Trace_Icon.png)
 
-### 2. Inspect Debug Data & Click **Debug Externally**
+### 3. Inspect Debug Data & Click **Debug Externally**
 
 Select the highlighted green Groovy step in the iFlow to review captured **Properties**, **Headers**, **Body**, **Script**, **Log**, and **Info**, then click **Debug Externally**.
 
 ![GroovyDebugX debug data modal with fictional sample data](screenshots/GroovyDebugX_Debug_Modal.png)
 
-### 3. Imported Into CPI Playground
+### 4. Imported Into CPI Playground
 
 CPI Playground strips the trace token from the address bar, decodes it purely client-side, and populates the Groovy script, payload, headers, and exchange properties without auto-running or calling AI.
 
@@ -75,6 +81,12 @@ CPI Playground strips the trace token from the address bar, decodes it purely cl
 *Parameterized Filter & Message* — XSLT 3.0 transformation with String and XML document parameters (`XSLT PARAMS 2`) and `xsl:message` output captured in the **Console**.
 
 ![XSLT transformation with parameters and Console logs](screenshots/XSLT_Transform_With_Params_And_Console.png)
+
+### XSLTDebugX IDE Plugin Setup (SAP CPI Helper)
+
+Open **CPI Helper → Manage Plugins**, locate **XSLTDebugX IDE**, select **Custom URL** under **External XSLT IDE**, enter your CPI Playground base URL (with trailing slash, or `/share/` appended), and click **Activate**.
+
+![XSLTDebugX IDE plugin configuration with Custom URL](screenshots/XSLTDebugX_Plugin_Setup.png)
 
 ## Expected Output Diff & Console Indicator
 
