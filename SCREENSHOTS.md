@@ -56,9 +56,7 @@ Open **CPI Helper → Manage Plugins**, locate **GroovyDebugX IDE**, select **Cu
 
 ### 2. Open Trace List in SAP CPI Helper
 
-Click the **`{}`** (curly-braces) Groovy debug action next to a traced execution in the CPI Helper popup.
-
-![SAP CPI Helper trace popup](screenshots/GroovyDebugX_Trace_Popup.png)
+Click the **`{}`** (curly-braces) Groovy debug icon next to a traced execution in the CPI Helper popup (shown beside the **`<>`** XSLT icon).
 
 ![SAP CPI Helper curly-braces Groovy debug icon highlighted](screenshots/GroovyDebugX_Trace_Icon.png)
 
@@ -94,11 +92,9 @@ Open **CPI Helper → Manage Plugins**, locate **XSLTDebugX IDE**, select **Cust
 
 #### 2. Open Trace List in SAP CPI Helper
 
-Click the **`<>`** (**Debug XSLT Steps**) icon next to a traced execution in the CPI Helper popup.
+Click the **`<>`** (diamond-braces) **Debug XSLT Steps** icon next to a traced execution in the CPI Helper popup (shown beside the **`{}`** Groovy icon).
 
-![SAP CPI Helper trace popup with XSLT debug icon](screenshots/XSLTDebugX_Trace_Popup.png)
-
-![SAP CPI Helper XSLT debug icon highlighted](screenshots/XSLTDebugX_Trace_Icon.png)
+![SAP CPI Helper diamond-braces XSLT debug icon highlighted](screenshots/XSLTDebugX_Trace_Icon.png)
 
 #### 3. Inspect Debug Data & Click **Debug Externally**
 
