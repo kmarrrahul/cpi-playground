@@ -44,6 +44,30 @@ Grouped built-in fictional examples for **Groovy**, **Groovy (UDF)** (`Scalar`, 
 
 ![Multi-Output Groovy UDF queues view](screenshots/Groovy_UDF_Multi_Queue.png)
 
+## GroovyDebugX (SAP CPI Helper)
+
+One-click trace import using the **GroovyDebugX IDE Plugin** inside the **SAP CPI Helper** browser extension (sample data redacted for documentation).
+
+### 1. Open Trace List in SAP CPI Helper
+
+Click the **`{}`** (curly-braces) Groovy debug action next to a traced execution in the CPI Helper popup.
+
+![SAP CPI Helper trace popup](screenshots/GroovyDebugX_Trace_Popup.png)
+
+![SAP CPI Helper curly-braces Groovy debug icon highlighted](screenshots/GroovyDebugX_Trace_Icon.png)
+
+### 2. Inspect Debug Data & Click **Debug Externally**
+
+Select the highlighted green Groovy step in the iFlow to review captured **Properties**, **Headers**, **Body**, **Script**, **Log**, and **Info**, then click **Debug Externally**.
+
+![GroovyDebugX debug data modal with fictional sample data](screenshots/GroovyDebugX_Debug_Modal.png)
+
+### 3. Imported Into CPI Playground
+
+CPI Playground strips the trace token from the address bar, decodes it purely client-side, and populates the Groovy script, payload, headers, and exchange properties without auto-running or calling AI.
+
+![CPI Playground with GroovyDebugX trace context loaded](screenshots/GroovyDebugX_Imported_Playground.png)
+
 ## XSLT
 
 ### Parameterized Stylesheet & `xsl:message` Console
