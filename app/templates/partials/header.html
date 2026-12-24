@@ -33,6 +33,79 @@
         <svg x-show="isExecuting" class="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
         <span>Transform</span>
       </button>
+
+      <!-- Examples Dropdown -->
+      <div class="relative" @click.outside="showExamplesMenu = false" @keydown.escape.window="showExamplesMenu = false">
+        <button @click="showExamplesMenu = !showExamplesMenu"
+                :disabled="isExecuting || isAiLoading"
+                aria-label="Load an example"
+                :aria-expanded="showExamplesMenu.toString()"
+                class="flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+          <svg class="w-4 h-4 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          <span>Examples</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div x-show="showExamplesMenu" x-transition
+             style="display: none;"
+             class="absolute left-1/2 -translate-x-1/2 mt-2 w-[26rem] max-h-[75vh] overflow-y-auto rounded-xl border border-slate-300 bg-white shadow-2xl z-50 p-3 space-y-3">
+          <div>
+            <div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">Groovy</div>
+            <div class="space-y-1">
+              <template x-for="example in getExamplesByGroup('groovy')" :key="example.id">
+                <button @click="loadExample(example.id)"
+                        class="w-full text-left rounded-lg px-2.5 py-2 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-colors flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-slate-800" x-text="example.title"></span>
+                      <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700" x-text="example.badge"></span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="example.description"></p>
+                  </div>
+                  <span class="shrink-0 self-center text-[10px] font-bold uppercase tracking-wider text-emerald-700">Load</span>
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-200 pt-2">
+            <div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-amber-700">Groovy (UDF)</div>
+            <div class="space-y-1">
+              <template x-for="example in getExamplesByGroup('groovy-udf')" :key="example.id">
+                <button @click="loadExample(example.id)"
+                        class="w-full text-left rounded-lg px-2.5 py-2 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-colors flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-slate-800" x-text="example.title"></span>
+                      <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-700" x-text="example.badge"></span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="example.description"></p>
+                  </div>
+                  <span class="shrink-0 self-center text-[10px] font-bold uppercase tracking-wider text-amber-700">Load</span>
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-200 pt-2">
+            <div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-purple-700">XSLT</div>
+            <div class="space-y-1">
+              <template x-for="example in getExamplesByGroup('xslt')" :key="example.id">
+                <button @click="loadExample(example.id)"
+                        class="w-full text-left rounded-lg px-2.5 py-2 hover:bg-purple-50 border border-transparent hover:border-purple-200 transition-colors flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-slate-800" x-text="example.title"></span>
+                      <span class="rounded bg-purple-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-700" x-text="example.badge"></span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="example.description"></p>
+                  </div>
+                  <span class="shrink-0 self-center text-[10px] font-bold uppercase tracking-wider text-purple-700">Load</span>
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Right side: Configure / Connect / Skills -->

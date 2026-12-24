@@ -9,7 +9,7 @@ import tempfile
 import threading
 import uuid
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
@@ -36,6 +36,12 @@ class TransformInput(BaseModel):
     formats: dict[str, DataFormat] = Field(default_factory=dict)
 
 
+class UdfInvocation(BaseModel):
+    function: str = Field(min_length=1, max_length=256)
+    args: list[Any] = Field(default_factory=list, max_length=32)
+    output_names: list[str] = Field(default_factory=list, max_length=32)
+
+
 class TransformRequest(BaseModel):
     transformation_type: Literal["groovy", "xslt"] = "groovy"
     transform_script: str = Field(min_length=1)
@@ -43,6 +49,7 @@ class TransformRequest(BaseModel):
     input_payload: str = ""
     input_format: DataFormat | None = None
     output_format: DataFormat | None = None
+    udf: UdfInvocation | None = None
 
 
 def _build_job(req: TransformRequest) -> dict:
@@ -50,19 +57,28 @@ def _build_job(req: TransformRequest) -> dict:
         raise ValueError("Enter a transformation script.")
 
     xslt = req.transformation_type == "xslt"
+    if xslt and req.udf is not None:
+        raise ValueError("UDF execution is only valid for Groovy scripts.")
     output_format = req.output_format or ("XML" if xslt else "JSON")
     if xslt and output_format != "XML":
         raise ValueError("XSLT output format must be XML.")
-    inputs = req.inputs or [TransformInput(
-        id="payload", role="payload", content=req.input_payload,
-        format=req.input_format or ("XML" if xslt else "JSON"),
-    )]
+    inputs = req.inputs if req.inputs is not None else (
+        [] if req.udf is not None else [TransformInput(
+            id="payload", role="payload", content=req.input_payload,
+            format=req.input_format or ("XML" if xslt else "JSON"),
+        )]
+    )
     job = {
         "language": req.transformation_type, "script": req.transform_script,
         "output_format": output_format,
         "headers": {}, "properties": {}, "parameters": {},
         "header_formats": {}, "property_formats": {},
     }
+    if req.udf is not None:
+        udf_job: dict[str, Any] = {"function": req.udf.function, "args": req.udf.args}
+        if req.udf.output_names:
+            udf_job["output_names"] = req.udf.output_names
+        job["udf"] = udf_job
     ids, seen_roles = set(), set()
     for item in inputs:
         role = item.role or ("payload" if item.id == "payload" else None)
@@ -119,7 +135,10 @@ def _build_job(req: TransformRequest) -> dict:
         else:
             raise ValueError(f"Input {item.id!r} is not valid for {req.transformation_type}.")
     if "body" not in job:
-        raise ValueError("A payload input is required.")
+        if req.udf is None:
+            raise ValueError("A payload input is required.")
+        job["body"] = ""
+        job["body_format"] = None
     return job
 
 

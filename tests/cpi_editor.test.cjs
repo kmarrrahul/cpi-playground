@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const { deflateRawSync } = require('node:zlib');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app', 'static', 'js', 'mixins', 'transformation.js'), 'utf8');
+const examplesSource = fs.readFileSync(path.join(__dirname, '..', 'app', 'static', 'js', 'lib', 'examples.js'), 'utf8');
 const legacySource = fs.readFileSync(path.join(__dirname, '..', 'app', 'static', 'js', 'lib', 'legacy-trace-import.js'), 'utf8');
 
 test('starter scripts provide executable pass-through examples in both modes', () => {
@@ -82,6 +83,7 @@ function setup({ responses = [], generations = [], domParser, hash = '', legacyT
     },
   };
   if (legacyToken !== undefined) vm.runInNewContext(legacySource, context);
+  vm.runInNewContext(examplesSource, context);
   const mixin = vm.runInNewContext(source + '\ntransformationMixin()', context);
   mixin.getActiveToken = () => 'fixture-token';
   mixin._scrollToBottom = () => {};
@@ -1186,4 +1188,367 @@ test('XSLTDebugX #share caps trace metadata at 64 parameters and rejects invalid
     assert.match(mixin.importNotice, /Invalid or incomplete XSLT share link/);
     assert.equal(inputEditor.getValue(), original);
   }
+});
+
+test('Groovy mode auto-detects single-value and queue UDFs while ignoring comments and respecting processData', () => {
+  const { mixin, inputEditor, transformEditor } = setup();
+
+  const singleValueUdf = `
+/*
+def String ignoredExample(String a, String b, MappingContext context) {
+    return a + b
+}
+*/
+import com.sap.it.api.mapping.*
+
+def String formatCode(String value, int width, MappingContext context) {
+    def prefix = context.getHeader('X-Prefix')
+    def env = context.getProperty('Env')
+    return prefix + env + value.padLeft(width, '0')
+}
+`;
+  transformEditor.setValue(singleValueUdf);
+  const req1 = mixin.getTransformRequest();
+  assert.equal(mixin.isUdfMode(), true);
+  assert.deepEqual(Array.from(mixin.detectedUdfs.map(u => u.name)), ['formatCode']);
+  assert.equal(mixin.activeInputId, 'udfArgs');
+  assert.equal(mixin.getInputCount('udfArgs'), 2);
+  assert.equal(mixin.getInputCount('headers'), 1);
+  assert.equal(mixin.getInputCount('exchangeProperties'), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(req1.udf)), { function: 'formatCode', args: ['sample-value', 1] });
+  assert.equal(req1.inputs.some(i => i.role === 'payload'), false);
+
+  // Edit argument values and ensure they serialize accurately.
+  inputEditor.setValue('42');
+  mixin._saveInputEditor();
+  mixin.selectUdfArg('width');
+  inputEditor.setValue('5');
+  mixin._saveInputEditor();
+  assert.deepEqual(JSON.parse(JSON.stringify(mixin.getTransformRequest().udf)), { function: 'formatCode', args: ['42', 5] });
+
+  // processData always takes precedence over any UDF-like helper in the same script.
+  transformEditor.setValue(`
+import com.sap.it.api.mapping.*
+def Message processData(Message message) {
+    return message
+}
+def String helper(String v, MappingContext context) {
+    return v
+}
+`);
+  const normalReq = mixin.getTransformRequest();
+  assert.equal(mixin.isUdfMode(), false);
+  assert.equal(normalReq.udf, undefined);
+  assert.equal(mixin.activeInputId, 'payload');
+  assert.equal(normalReq.inputs.some(i => i.role === 'payload'), true);
+});
+
+test('Groovy UDF detector supports public void, trailing imports, multi-function files, and UI stays Groovy/XSLT only', async () => {
+  const { mixin, inputEditor, transformEditor, cpiCalls } = setup({
+    responses: [{ output: '["A","B"]', outputFormat: 'JSON', headers: {}, exchangeProperties: {} }],
+  });
+
+  const multiUdf = `
+public void firstQueue(String[] items, int[] counts, Output output) {
+    output.addValue(items[0])
+}
+
+def String secondScalar(String code, MappingContext context) {
+    return code
+}
+
+import com.sap.it.api.mapping.*
+`;
+  transformEditor.setValue(multiUdf);
+  const firstReq = mixin.getTransformRequest();
+  assert.deepEqual(Array.from(mixin.detectedUdfs.map(u => u.name)), ['firstQueue', 'secondScalar']);
+  assert.deepEqual(JSON.parse(JSON.stringify(firstReq.udf)), {
+    function: 'firstQueue',
+    args: [['sample-items'], [1]],
+  });
+
+  // Switch selected UDF in multi-function file.
+  mixin.selectUdf('secondScalar');
+  assert.equal(mixin.selectedUdfName, 'secondScalar');
+  assert.equal(mixin.udfArgs.length, 1);
+  inputEditor.setValue('CODE-9');
+  mixin._saveInputEditor();
+  const secondReq = mixin.getTransformRequest();
+  assert.deepEqual(JSON.parse(JSON.stringify(secondReq.udf)), { function: 'secondScalar', args: ['CODE-9'] });
+
+  // Switch back to firstQueue and verify prior array argument preserved.
+  mixin.selectUdf('firstQueue');
+  assert.deepEqual(JSON.parse(JSON.stringify(mixin.getTransformRequest().udf.args)), [['sample-items'], [1]]);
+
+  const result = await mixin.runTransform(mixin.getTransformRequest());
+  assert.equal(result.output, '["A","B"]');
+  assert.deepEqual(JSON.parse(JSON.stringify(cpiCalls[0].body.udf)), { function: 'firstQueue', args: [['sample-items'], [1]] });
+
+  // Ensure template keeps only Groovy | XSLT mode toggle and exposes UDF Arguments controls.
+  const template = fs.readFileSync(path.join(__dirname, '..', 'app', 'templates', 'index.html'), 'utf8');
+  assert.match(template, /aria-label="UDF arguments"/);
+  assert.match(template, /aria-label="Select UDF function"/);
+  assert.match(template, /transformation\.js\?v=20/);
+  assert.match(template, /examples\.js\?v=2/);
+  assert.match(template, /x-text="outputPrimaryTabLabel\(\)"/);
+  assert.doesNotMatch(template, /aria-label="Output split view"/);
+  assert.match(template, /aria-label="Output queue view"/);
+  assert.match(template, /aria-label="Expected output differences"/);
+  assert.match(template, /consoleUnread && !showConsolePane/);
+  assert.doesNotMatch(template, /id="outputEditorWrap"[^>]*x-show=/);
+  assert.match(template, /whitespace-nowrap[\s\S]*?Exchange Properties/);
+  const header = fs.readFileSync(path.join(__dirname, '..', 'app', 'templates', 'partials', 'header.html'), 'utf8');
+  assert.doesNotMatch(header, /setTransformationType\('udf'\)/);
+  assert.match(header, /aria-label="Load an example"/);
+  assert.doesNotMatch(header, /Non-UDF/i);
+  assert.match(header, />Groovy<\/div>/);
+  assert.match(header, />Groovy \(UDF\)<\/div>/);
+  assert.match(header, />XSLT<\/div>/);
+});
+
+test('Examples catalog covers Groovy, Groovy UDF (Scalar/Single/Multi), and XSLT and injects cleanly', () => {
+  const { mixin, inputEditor, transformEditor } = setup();
+  const nonUdf = mixin.getExamplesByGroup('groovy');
+  const udfs = mixin.getExamplesByGroup('groovy-udf');
+  const xslts = mixin.getExamplesByGroup('xslt');
+
+  assert.ok(nonUdf.length >= 2);
+  assert.deepEqual(Array.from(udfs.map(e => e.badge)), ['Scalar', 'Single Output', 'Multi-Output']);
+  assert.ok(xslts.length >= 2);
+
+  // Load Groovy Non-UDF example
+  mixin.outputResult.output = 'stale';
+  mixin.consoleLogs = 'stale log\n';
+  mixin.loadExample('groovy-json-cart-summary');
+  assert.equal(mixin.transformationType, 'groovy');
+  assert.equal(mixin.isUdfMode(), false);
+  assert.equal(mixin.outputResult.output, '');
+  assert.equal(mixin.consoleLogs, '');
+  assert.equal(mixin.activeInputId, 'payload');
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Payload');
+  assert.match(inputEditor.getValue(), /CART-701/);
+  assert.equal(mixin.getInputCount('headers'), 1);
+  assert.equal(mixin.getInputCount('exchangeProperties'), 1);
+
+  // Load Groovy UDF Scalar example
+  mixin.loadExample('udf-scalar-ticket-code');
+  assert.equal(mixin.isUdfMode(), true);
+  assert.equal(mixin.activeInputId, 'udfArgs');
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Result');
+  assert.deepEqual(JSON.parse(JSON.stringify(mixin.getTransformRequest().udf)), {
+    function: 'formatTicketCode',
+    args: ['INC', 42, 5],
+  });
+
+  // Load Groovy UDF Single Output example
+  mixin.loadExample('udf-single-queue-scores');
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Queue');
+  assert.deepEqual(JSON.parse(JSON.stringify(mixin.getTransformRequest().udf)), {
+    function: 'filterScores',
+    args: [['math', 'SUPPRESS', 'art', 'music'], [91, 85, 48, 76], [60]],
+  });
+
+  // Load Groovy UDF Multi-Output example
+  mixin.loadExample('udf-multi-queue-badges');
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Queues');
+  assert.deepEqual(JSON.parse(JSON.stringify(mixin.getTransformRequest().udf)), {
+    function: 'splitBadgeCodes',
+    args: [['NORTH#104', 'SOUTH#209', 'WEST#315'], '#'],
+    output_names: ['zoneOut', 'numberOut'],
+  });
+
+  // Load XSLT example (switches mode cleanly from Groovy)
+  mixin.loadExample('xslt-params-filter-log');
+  assert.equal(mixin.transformationType, 'xslt');
+  assert.equal(mixin.isUdfMode(), false);
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Payload');
+  assert.match(transformEditor.getValue(), /xsl:stylesheet/);
+  assert.equal(mixin.getInputCount('xsltParam'), 2);
+});
+
+test('Output pane label adapts for UDFs and pretty-prints UDF JSON without impacting Groovy or XSLT', () => {
+  const { mixin, transformEditor } = setup();
+
+  // Standard Groovy keeps Payload label and raw JSON formatting.
+  transformEditor.setValue('def Message processData(Message message) { return message }');
+  mixin.getTransformRequest();
+  mixin.outputFormat = 'JSON';
+  mixin.outputResult.output = '["a","b"]';
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Payload');
+  assert.equal(mixin._getOutputContent(), '["a","b"]');
+
+  // Single-Output UDF shows Queue and pretty-prints JSON.
+  transformEditor.setValue('import com.sap.it.api.mapping.*\ndef void emit(String[] vals, Output out) { out.addValue(vals[0]) }');
+  mixin.getTransformRequest();
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Queue');
+  assert.equal(mixin._getOutputContent(), '[\n  "a",\n  "b"\n]');
+
+  // Multi-Output UDF shows Queues and pretty-prints keyed JSON object.
+  transformEditor.setValue('import com.sap.it.api.mapping.*\ndef void split(String[] vals, Output q1, Output q2) { q1.addValue(vals[0]); q2.addValue(vals[0]) }');
+  mixin.getTransformRequest();
+  mixin.outputResult.output = '{"q1":["a"],"q2":["b"]}';
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Queues');
+  assert.equal(mixin._getOutputContent(), '{\n  "q1": [\n    "a"\n  ],\n  "q2": [\n    "b"\n  ]\n}');
+
+  // Scalar UDF shows Result.
+  transformEditor.setValue('import com.sap.it.api.mapping.*\ndef String wrap(String val, MappingContext ctx) { return val }');
+  mixin.getTransformRequest();
+  mixin.outputFormat = 'TXT';
+  mixin.outputResult.output = 'plain';
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Result');
+  assert.equal(mixin._getOutputContent(), 'plain');
+
+  // XSLT remains Payload / raw XML untouched.
+  mixin.setTransformationType('xslt');
+  mixin.outputResult.output = '<root/>';
+  assert.equal(mixin.outputPrimaryTabLabel(), 'Payload');
+  assert.equal(mixin._getOutputContent(), '<root/>');
+});
+
+test('submitAiPrompt sends UDF metadata and runs Auto Recover without requiring a payload input', async () => {
+  const generatedUdf = `
+import com.sap.it.api.mapping.*
+
+public void splitPairCodes(String[] items, Output leftQueue, Output rightQueue, String sep, MappingContext context) {
+    for (String item : items) {
+        def parts = item.split(sep, 2)
+        leftQueue.addValue(parts[0])
+        rightQueue.addValue(parts[1])
+    }
+}
+`;
+  const { mixin, outputEditor, aiCalls, cpiCalls } = setup({
+    generations: ['```groovy\n' + generatedUdf + '\n```'],
+    responses: [{
+      output: '{"leftQueue":["A"],"rightQueue":["1"]}',
+      outputFormat: 'JSON',
+      headers: {},
+      exchangeProperties: {},
+    }],
+  });
+
+  mixin.loadExample('udf-multi-queue-badges');
+  mixin.aiTaskType = 'cpi_generate_transform_from_expected';
+  mixin.agentAutoRecover = true;
+  mixin.autoRunTransform = true;
+  mixin.aiPrompt = 'Split each item by separator into two queues.';
+  outputEditor.setValue('{"leftQueue":["A"],"rightQueue":["1"]}');
+  mixin.outputResult.output = '{"leftQueue":["A"],"rightQueue":["1"]}';
+  mixin.outputFormat = 'JSON';
+
+  await mixin.submitAiPrompt();
+
+  assert.equal(mixin.aiError, '');
+  assert.equal(aiCalls.length, 1);
+  assert.equal(aiCalls[0].payload.params.udf.function, 'splitBadgeCodes');
+  assert.deepEqual(Array.from(aiCalls[0].payload.params.udf.output_names), ['zoneOut', 'numberOut']);
+  assert.equal(cpiCalls.length, 1);
+  assert.equal(cpiCalls[0].body.udf.function, 'splitPairCodes');
+  assert.deepEqual(Array.from(cpiCalls[0].body.udf.output_names), ['leftQueue', 'rightQueue']);
+  assert.equal(mixin.thinkingSteps.some(s => s.content.includes('Output matches the expected result.')), true);
+});
+
+test('UDF Visual Queue view parses single and multi-Output queues and styles special markers', () => {
+  const { mixin, transformEditor } = setup();
+
+  transformEditor.setValue('import com.sap.it.api.mapping.*\ndef void emit(String[] a, Output q) { q.addValue(a[0]) }');
+  mixin.getTransformRequest();
+  mixin.outputFormat = 'JSON';
+  mixin.outputResult.output = '["ok","SUPPRESS","CONTEXT_CHANGE","XSI_NIL",null,""]';
+  const single = mixin.parsedQueueOutput();
+  assert.equal(single.kind, 'single');
+  assert.equal(single.columns[0].name, 'q');
+  assert.equal(mixin.queueRowCount(single), 6);
+  assert.equal(mixin.queueCellBadge('SUPPRESS').label, 'SUPPRESS');
+  assert.equal(mixin.queueCellBadge('CONTEXT_CHANGE').label, 'CONTEXT_CHANGE');
+  assert.equal(mixin.queueCellBadge('XSI_NIL').label, 'XSI_NIL');
+  assert.equal(mixin.queueCellBadge(null).label, 'null');
+  assert.equal(mixin.queueCellBadge('').label, '"" (empty)');
+
+  transformEditor.setValue('import com.sap.it.api.mapping.*\ndef void split(String[] a, Output left, Output right) { left.addValue(a[0]) }');
+  mixin.getTransformRequest();
+  mixin.outputResult.output = '{"left":["A","B"],"right":["1"]}';
+  const multi = mixin.parsedQueueOutput();
+  assert.equal(mixin.outputViewMode, 'queue');
+  assert.equal(multi.kind, 'multi');
+  assert.deepEqual(Array.from(multi.columns.map(c => c.name)), ['left', 'right']);
+  assert.equal(mixin.queueRowCount(multi), 2);
+  assert.equal(mixin.queueCellBadge(undefined).label, '—');
+});
+
+test('Console unread/error indicators and Expected vs Actual diff summary report exact mismatches', async () => {
+  const { mixin, outputEditor } = setup({
+    generations: ['```groovy\nimport com.sap.it.api.mapping.*\ndef void split(String[] a, Output p1, Output p2) { p1.addValue(a[0]); p2.addValue("WRONG") }\n```'],
+    responses: [{
+      output: '{"p1":["X"],"p2":["WRONG"]}',
+      outputFormat: 'JSON',
+      headers: {},
+      exchangeProperties: {},
+    }],
+  });
+
+  // Console unread indicator lights up when hidden and clears on clear/open.
+  mixin.showConsolePane = false;
+  mixin.showTransformResult({ output: 'ok', logs: 'hello log\n', headers: {}, exchangeProperties: {} });
+  assert.equal(mixin.consoleUnread, true);
+  assert.equal(mixin.consoleHasError, false);
+  mixin.showTransformResult({ error: 'boom', logs: '', headers: {}, exchangeProperties: {} });
+  assert.equal(mixin.consoleUnread, true);
+  assert.equal(mixin.consoleHasError, true);
+  mixin.clearPane('console');
+  assert.equal(mixin.consoleUnread, false);
+  assert.equal(mixin.consoleHasError, false);
+
+  // Diff summary highlights multi-Output key + index mismatches.
+  const diff = mixin._summarizeOutputDiff('{"a":["1","2"],"b":["x"]}', '{"a":["1","9"],"b":["x","y"]}', 'JSON');
+  assert.equal(diff.matches, false);
+  assert.equal(diff.total, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(diff.items)), [
+    { path: 'a[1]', expected: '"9"', actual: '"2"' },
+    { path: 'b[1]', expected: '"y"', actual: '(missing)' },
+  ]);
+
+  // Auto Recover surfaces mismatch paths in thinkingSteps and lastOutputDiff.
+  mixin.loadExample('udf-multi-queue-badges');
+  mixin.aiTaskType = 'cpi_generate_transform_from_expected';
+  mixin.agentAutoRecover = true;
+  mixin.aiPrompt = 'Split items';
+  outputEditor.setValue('{"p1":["X"],"p2":["RIGHT"]}');
+  mixin.outputResult.output = '{"p1":["X"],"p2":["RIGHT"]}';
+  mixin.outputFormat = 'JSON';
+  await mixin.submitAiPrompt();
+  assert.equal(mixin.lastOutputDiff.matches, false);
+  assert.equal(mixin.lastOutputDiff.items[0].path, 'p2[0]');
+  assert.equal(mixin.thinkingSteps.some(s => s.content.includes('p2[0]: expected "RIGHT", got "WRONG"')), true);
+});
+
+test('Groovy UDF detector emits output_names for multi-Output UDFs with middle Output and zero data args', () => {
+  const { mixin, transformEditor } = setup();
+  transformEditor.setValue(`
+import com.sap.it.api.mapping.*
+
+public void routeOutputs(String[] keys, Output firstOut, Output secondOut, String delimiter, MappingContext context) {
+    firstOut.addValue(keys[0])
+    secondOut.addValue(delimiter)
+}
+
+def String onlyContext(MappingContext context) {
+    return context.getHeader('Tenant')
+}
+`);
+  const req = mixin.getTransformRequest();
+  assert.deepEqual(Array.from(mixin.detectedUdfs.map(u => u.name)), ['routeOutputs', 'onlyContext']);
+  assert.deepEqual(JSON.parse(JSON.stringify(req.udf)), {
+    function: 'routeOutputs',
+    args: [['sample-keys'], 'sample-delimiter'],
+    output_names: ['firstOut', 'secondOut'],
+  });
+
+  mixin.selectUdf('onlyContext');
+  assert.equal(mixin.getInputCount('udfArgs'), 0);
+  assert.equal(mixin.getInputCount('headers'), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(mixin.getTransformRequest().udf)), {
+    function: 'onlyContext',
+    args: [],
+  });
 });

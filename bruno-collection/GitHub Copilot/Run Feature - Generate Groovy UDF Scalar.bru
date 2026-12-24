@@ -1,0 +1,69 @@
+meta {
+  name: Run Feature - Generate Groovy UDF Scalar
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{COPILOT_GITHUB_TOKEN}}
+}
+
+body:json {
+  {
+    "provider": "copilot",
+    "feature": "cpi_generate_transform_from_expected",
+    "params": {
+      "transformation_type": "groovy",
+      "prompt": "Generate a Groovy UDF function named buildBadgeId that combines the Region header, Stage exchange property, prefix argument, and zero-padded sequence argument.",
+      "inputs": [
+        {
+          "id": "headers",
+          "role": "headers",
+          "format": "JSON",
+          "content": "{\"Region\":\"NA\"}"
+        },
+        {
+          "id": "exchangeProperties",
+          "role": "exchangeProperties",
+          "format": "JSON",
+          "content": "{\"Stage\":\"SIM\"}"
+        }
+      ],
+      "udf": {
+        "function": "buildBadgeId",
+        "args": ["BDG", 7, 4]
+      },
+      "expected_output": "NA-SIM-BDG-0007",
+      "expected_exchange_properties": {
+        "LastBadgePrefix": "BDG"
+      },
+      "output_format": "TXT"
+    },
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium"
+  }
+}
+
+tests {
+  test("Copilot generates a scalar Groovy UDF with MappingContext", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+    const generated = res.body
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)))
+      .map((event) => event.content || "")
+      .join("");
+    expect(generated).to.include("com.sap.it.api.mapping");
+    expect(generated).to.include("buildBadgeId");
+    expect(generated).to.include("MappingContext");
+    expect(generated).not.to.include("processData");
+  });
+}

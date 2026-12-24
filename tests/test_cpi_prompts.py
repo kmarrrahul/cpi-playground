@@ -118,3 +118,53 @@ def test_expected_output_prompt_includes_xslt_input_and_expected_xml():
     assert "<order><id>ORD-1</id></order>" in prompt
     assert "<result><id>ORD-1</id></result>" in prompt
     assert "Write a XSLT transformation that produces XML output." in prompt
+
+
+def test_groovy_sap_integration_suite_prompt_is_explicit_and_avoids_non_udf_term():
+    prompt = cpi_generate_transform_from_input({
+        "transformation_type": "groovy",
+        "prompt": "Format message body as JSON.",
+    })
+    assert "Groovy for SAP Integration Suite" in prompt
+    assert "non-udf" not in prompt.lower()
+    assert "## SAP Integration Suite Message Mapping Groovy UDF rules" not in prompt
+
+
+@pytest.mark.parametrize("build_prompt", [cpi_generate_transform_from_input, cpi_generate_transform_from_expected])
+def test_groovy_udf_prompt_targets_udf_rules_and_excludes_process_data_boilerplate(build_prompt):
+    prompt = build_prompt({
+        "transformation_type": "groovy",
+        "inputs": [
+            {"id": "headers", "role": "headers", "format": "JSON", "content": '{"Region":"NA"}'},
+        ],
+        "udf": {
+            "function": "splitTagPairs",
+            "args": [["EAST:101", "WEST:202"], ":"],
+            "output_names": ["groupOut", "codeOut"],
+        },
+        "expected_output": '{"groupOut":["EAST","WEST"],"codeOut":["101","202"]}',
+        "expected_headers": {"TagCount": 2},
+        "output_format": "JSON",
+        "prompt": "Split each tag on separator.",
+    })
+
+    assert "Groovy for UDF" in prompt
+    assert "non-udf" not in prompt.lower()
+    assert "## SAP Integration Suite Message Mapping Groovy UDF rules" in prompt
+    assert "## SAP Integration Suite Groovy rules" not in prompt
+    assert "Do NOT define `processData(Message message)`" in prompt
+    assert "Function name: `splitTagPairs`" in prompt
+    assert 'Output queue parameters (multi-Output, JSON object keys): `["groupOut", "codeOut"]`' in prompt
+    assert "message.getBody()" not in prompt
+    assert "context.setHeader(name, value)" in prompt or "setHeader" in prompt
+
+
+def test_groovy_udf_reverse_prompt_requests_json_args_array():
+    prompt = cpi_generate_input_from_transform({
+        "transformation_type": "groovy",
+        "udf": {"function": "sampleFn", "args": ["x"]},
+        "expected_output": "OUT",
+    })
+    assert "Groovy for UDF" in prompt
+    assert "JSON array of sample UDF arguments" in prompt
+    assert "non-udf" not in prompt.lower()

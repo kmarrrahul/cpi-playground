@@ -2,6 +2,7 @@ import com.sap.gateway.ip.core.customdev.util.Message;
 import cpi.playground.runner.CamelExchangeMock;
 import cpi.playground.runner.MockMessageLogFactory;
 import cpi.playground.runner.SimpleMessage;
+import cpi.playground.runner.UdfSupport;
 import groovy.json.JsonOutput;
 import groovy.json.JsonSlurper;
 import groovy.lang.Binding;
@@ -33,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class CpiRunner {
@@ -135,7 +137,12 @@ public class CpiRunner {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> groovy(Map<?, ?> job, PrintStream logStream) {
+    private static Map<String, Object> groovy(Map<?, ?> job, PrintStream logStream) throws Exception {
+        Object udfSpecObj = job.get("udf");
+        if (udfSpecObj instanceof Map<?, ?> udfSpec) {
+            return groovyUdf(job, udfSpec, logStream);
+        }
+
         SimpleMessage message = new SimpleMessage();
         message.setBody(job.get("body"));
         message.setHeaders((Map<String, Object>) job.get("headers"));
@@ -172,6 +179,49 @@ public class CpiRunner {
         }
         result.put("headers", jsonSafe(headers == null ? Map.of() : headers, new IdentityHashMap<>(), 0));
         result.put("exchangeProperties", jsonSafe(properties == null ? Map.of() : properties,
+                new IdentityHashMap<>(), 0));
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> groovyUdf(Map<?, ?> job, Map<?, ?> udfSpec, PrintStream logStream) throws Exception {
+        Object fnObj = udfSpec.get("function");
+        String functionName = fnObj == null ? null : fnObj.toString();
+        Object argsObj = udfSpec.get("args");
+        List<?> args = argsObj instanceof List<?> list ? list : List.of();
+        Object outputNamesObj = udfSpec.get("output_names");
+        List<String> outputNames = new ArrayList<>();
+        if (outputNamesObj instanceof List<?> list) {
+            for (Object item : list) {
+                outputNames.add(item == null ? null : item.toString());
+            }
+        }
+        Map<String, Object> headers = (Map<String, Object>) job.get("headers");
+        Map<String, Object> properties = (Map<String, Object>) job.get("properties");
+
+        UdfSupport.UdfExecutionResult exec = UdfSupport.invokeUdf(
+                (String) job.get("script"), functionName, args, outputNames, headers, properties, logStream);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (exec.outputCount > 1) {
+            result.put("output", JsonOutput.toJson(jsonSafe(exec.outputs, new IdentityHashMap<>(), 0)));
+            result.put("outputFormat", "JSON");
+        } else if (exec.hasOutput) {
+            result.put("output", JsonOutput.toJson(jsonSafe(exec.outputValues, new IdentityHashMap<>(), 0)));
+            result.put("outputFormat", "JSON");
+        } else {
+            Object ret = exec.returnValue;
+            boolean javaValue = ret != null && !(ret instanceof CharSequence || ret instanceof Character);
+            String body = javaValue
+                    ? JsonOutput.toJson(jsonSafe(ret, new IdentityHashMap<>(), 0))
+                    : (ret == null ? "" : ret.toString());
+            result.put("output", body);
+            if (javaValue) {
+                result.put("outputFormat", "JAVA");
+            }
+        }
+        result.put("headers", jsonSafe(exec.headers == null ? Map.of() : exec.headers, new IdentityHashMap<>(), 0));
+        result.put("exchangeProperties", jsonSafe(exec.properties == null ? Map.of() : exec.properties,
                 new IdentityHashMap<>(), 0));
         return result;
     }

@@ -1,0 +1,59 @@
+meta {
+  name: Run Feature - Generate Groovy UDF Multi Output
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{COPILOT_GITHUB_TOKEN}}
+}
+
+body:json {
+  {
+    "provider": "copilot",
+    "feature": "cpi_generate_transform_from_expected",
+    "params": {
+      "transformation_type": "groovy",
+      "prompt": "Generate a Groovy UDF function named splitTagPairs with signature (String[] tags, Output groupOut, Output codeOut, String sep, MappingContext context). Split each tag on sep into groupOut and codeOut, and store total count in header TagCount.",
+      "inputs": [],
+      "udf": {
+        "function": "splitTagPairs",
+        "args": [["EAST:101", "WEST:202"], ":"],
+        "output_names": ["groupOut", "codeOut"]
+      },
+      "expected_output": "{\"groupOut\":[\"EAST\",\"WEST\"],\"codeOut\":[\"101\",\"202\"]}",
+      "expected_headers": {
+        "TagCount": 2
+      },
+      "output_format": "JSON"
+    },
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium"
+  }
+}
+
+tests {
+  test("Copilot generates a multi-Output Groovy UDF with middle Output queues", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+    const generated = res.body
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)))
+      .map((event) => event.content || "")
+      .join("");
+    expect(generated).to.include("splitTagPairs");
+    expect(generated).to.include("groupOut");
+    expect(generated).to.include("codeOut");
+    expect(generated).to.include("MappingContext");
+    expect(generated).to.include("setHeader");
+    expect(generated).not.to.include("processData");
+  });
+}

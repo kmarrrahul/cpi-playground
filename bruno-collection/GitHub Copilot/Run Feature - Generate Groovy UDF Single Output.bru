@@ -1,0 +1,55 @@
+meta {
+  name: Run Feature - Generate Groovy UDF Single Output
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/run
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{COPILOT_GITHUB_TOKEN}}
+}
+
+body:json {
+  {
+    "provider": "copilot",
+    "feature": "cpi_generate_transform_from_expected",
+    "params": {
+      "transformation_type": "groovy",
+      "prompt": "Generate a Groovy UDF function named keepAboveLimit that takes String[] names, int[] readings, int[] minLimit, and Output resultOut. Emit name:reading when reading >= minLimit, call addSuppress() when below limit or suppressed, and call addContextChange() after index 1.",
+      "inputs": [],
+      "udf": {
+        "function": "keepAboveLimit",
+        "args": [["alpha", "SUPPRESS", "beta", "gamma"], [80, 90, 20, 65], [50]]
+      },
+      "expected_output": "[\"alpha:80\",\"SUPPRESS\",\"CONTEXT_CHANGE\",\"SUPPRESS\",\"gamma:65\"]",
+      "output_format": "JSON"
+    },
+    "model": "gpt-6-luna",
+    "reasoning_effort": "medium"
+  }
+}
+
+tests {
+  test("Copilot generates a single-Output queue Groovy UDF", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body).to.include('"type": "done"');
+    expect(res.body).not.to.include('"type": "error"');
+    const generated = res.body
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)))
+      .map((event) => event.content || "")
+      .join("");
+    expect(generated).to.include("keepAboveLimit");
+    expect(generated).to.include("Output");
+    expect(generated).to.include("addValue");
+    expect(generated).to.include("addSuppress");
+    expect(generated).to.include("addContextChange");
+    expect(generated).not.to.include("processData");
+  });
+}

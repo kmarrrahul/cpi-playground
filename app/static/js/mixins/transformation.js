@@ -67,7 +67,12 @@ function transformationMixin() {
     showTransformPane: true,
     showOutputPane: true,
     showConsolePane: false,
+    consoleUnread: false,
+    consoleHasError: false,
+    outputViewMode: 'queue',
+    lastOutputDiff: null,
     showRightSidebar: false,
+    showExamplesMenu: false,
     consoleLogs: '',
 
     showAddInputModal: false,
@@ -89,6 +94,11 @@ function transformationMixin() {
     ],
     activeInputId: 'payload',
     activeInputIds: { groovy: 'payload', xslt: 'payload' },
+    detectedUdfs: [],
+    selectedUdfName: '',
+    udfArgs: [],
+    selectedUdfArgName: '',
+    _udfArgHistory: {},
     outputFormat: 'JSON',
     groovyOutputFormat: 'JSON',
     outputResult: { output: '', headers: {}, exchangeProperties: {} },
@@ -116,7 +126,98 @@ function transformationMixin() {
       }
     },
 
+    isUdfMode() {
+      return this.transformationType === 'groovy' && this.detectedUdfs.length > 0;
+    },
+
+    activeUdf() {
+      if (!this.isUdfMode()) return null;
+      return this.detectedUdfs.find(u => u.name === this.selectedUdfName) ?? this.detectedUdfs[0] ?? null;
+    },
+
+    activeUdfArg() {
+      return this.udfArgs.find(arg => arg.name === this.selectedUdfArgName) ?? this.udfArgs[0] ?? null;
+    },
+
+    _udfArgHistoryKey(param) {
+      return `${param.name}:${param.type}`;
+    },
+
+    _defaultUdfArg(param) {
+      const baseType = param.type.replace(/\[\]$/, '').split('.').pop();
+      if (param.isArray) {
+        if (baseType === 'String') {
+          return { format: 'JSON', content: JSON.stringify([`sample-${param.name}`]) };
+        }
+        if (['int', 'Integer', 'long', 'Long', 'short', 'Short', 'byte', 'Byte'].includes(baseType)) {
+          return { format: 'JSON', content: '[1]' };
+        }
+        if (['double', 'Double', 'float', 'Float', 'BigDecimal'].includes(baseType)) {
+          return { format: 'JSON', content: '[1.0]' };
+        }
+        if (['boolean', 'Boolean'].includes(baseType)) {
+          return { format: 'JSON', content: '[true]' };
+        }
+        return { format: 'JSON', content: '[]' };
+      }
+      if (['int', 'Integer', 'long', 'Long', 'short', 'Short', 'byte', 'Byte'].includes(baseType)) {
+        return { format: 'JSON', content: '1' };
+      }
+      if (['double', 'Double', 'float', 'Float', 'BigDecimal'].includes(baseType)) {
+        return { format: 'JSON', content: '1.0' };
+      }
+      if (['boolean', 'Boolean'].includes(baseType)) {
+        return { format: 'JSON', content: 'true' };
+      }
+      return { format: 'TXT', content: `sample-${param.name}` };
+    },
+
+    _syncUdfArgsForActive() {
+      const udf = this.activeUdf();
+      const dataParams = (udf?.params ?? []).filter(p => !p.isOutput && !p.isContext);
+      const history = this._udfArgHistory || (this._udfArgHistory = {});
+      for (const existing of this.udfArgs) {
+        history[this._udfArgHistoryKey(existing)] = { format: existing.format, content: existing.content };
+      }
+      const prevByName = new Map(this.udfArgs.map(arg => [arg.name, arg]));
+      this.udfArgs = dataParams.map(param => {
+        const key = this._udfArgHistoryKey(param);
+        const saved = history[key] ?? (prevByName.get(param.name)?.type === param.type ? prevByName.get(param.name) : null);
+        const seed = saved ? { format: saved.format, content: saved.content } : this._defaultUdfArg(param);
+        return {
+          name: param.name,
+          type: param.type,
+          isArray: param.isArray,
+          format: seed.format,
+          content: seed.content,
+        };
+      });
+      if (!this.udfArgs.some(arg => arg.name === this.selectedUdfArgName)) {
+        this.selectedUdfArgName = this.udfArgs[0]?.name ?? '';
+      }
+    },
+
+    selectUdf(name) {
+      if (!this.detectedUdfs.some(u => u.name === name) || name === this.selectedUdfName) return;
+      this._saveInputEditor();
+      this.selectedUdfName = name;
+      this._syncUdfArgsForActive();
+      if (this.activeInputId === 'udfArgs') {
+        this._refreshInputEditor();
+      }
+    },
+
+    selectUdfArg(name) {
+      if (!this.udfArgs.some(arg => arg.name === name)) return;
+      this._saveInputEditor();
+      this.selectedUdfArgName = name;
+      this._refreshInputEditor();
+    },
+
     activeInput() {
+      if (this.isUdfMode() && this.activeInputId === 'udfArgs') {
+        return { id: 'udfArgs', role: 'udfArgs', params: this.udfArgs };
+      }
       return this.inputs.find(input => input.id === this.activeInputId);
     },
 
@@ -125,6 +226,9 @@ function transformationMixin() {
     },
 
     getInputCount(role) {
+      if (role === 'udfArgs') {
+        return this.udfArgs.length;
+      }
       if (role === 'xsltParam') {
         return this.inputs.filter(input => input.role === role).length;
       }
@@ -137,6 +241,7 @@ function transformationMixin() {
 
     activeInputValue() {
       const input = this.activeInput();
+      if (input?.role === 'udfArgs') return this.activeUdfArg();
       return input?.entries ? this.activeMetadataEntry(input) : input;
     },
 
@@ -150,8 +255,14 @@ function transformationMixin() {
     },
 
     _saveInputEditor() {
+      const input = this.activeInput();
       const value = this.activeInputValue();
-      if (value) value.content = window.cmEditors.inputEditor.getValue();
+      if (!value) return;
+      value.content = window.cmEditors.inputEditor.getValue();
+      if (input?.role === 'udfArgs') {
+        const history = this._udfArgHistory || (this._udfArgHistory = {});
+        history[this._udfArgHistoryKey(value)] = { format: value.format, content: value.content };
+      }
     },
 
     selectMetadataEntry(name) {
@@ -386,13 +497,22 @@ function transformationMixin() {
       }
 
       this.inputs = importedInputs;
-      if (context.transformationType === 'groovy') this.groovyInputs = importedInputs;
-      else this.xsltInputs = importedInputs;
-      this.activeInputId = 'payload';
-      this.activeInputIds[context.transformationType] = 'payload';
+      if (context.transformationType === 'groovy') {
+        this.groovyInputs = importedInputs;
+        this.detectedUdfs = this._detectGroovyUdfs(context.script);
+        this.selectedUdfName = this.detectedUdfs[0]?.name ?? '';
+        this._syncUdfArgsForActive();
+      } else {
+        this.xsltInputs = importedInputs;
+      }
+      this.activeInputId = this.isUdfMode() ? 'udfArgs' : 'payload';
+      this.activeInputIds[context.transformationType] = this.activeInputId;
       this.transformationScripts[context.transformationType] = context.script;
       this.outputResult = { output: '', headers: {}, exchangeProperties: {} };
       this.consoleLogs = '';
+      this.consoleUnread = false;
+      this.consoleHasError = false;
+      this.lastOutputDiff = null;
       this.activeOutputTab = 'payload';
       this.showInputPane = true;
       this.showTransformPane = true;
@@ -691,12 +811,191 @@ def Message processData(Message message) {
       return this.transformationType === 'xslt' ? 'xml' : 'text/plain';
     },
 
+    _tokenizeGroovy(script) {
+      return (script.match(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|\$\/[\s\S]*?\/\$|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[\p{ID_Start}_$][\p{ID_Continue}$]*|\?\.|\S/gu) || [])
+        .filter(token => !token.startsWith('//') && !token.startsWith('/*'));
+    },
+
+    _isSapMappingType(typeName, expectedSimple) {
+      const cleaned = typeName.replace(/<.*>$/, '').trim();
+      return cleaned === expectedSimple || cleaned === `com.sap.it.api.mapping.${expectedSimple}`;
+    },
+
+    _detectGroovyUdfs(script) {
+      if (!script || !script.trim()) return [];
+      const tokens = this._tokenizeGroovy(script);
+      const identifier = /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u;
+      const modifiers = new Set(['def', 'public', 'private', 'protected', 'static', 'final', 'synchronized']);
+      const keywords = new Set([
+        'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'try', 'catch', 'finally',
+        'return', 'throw', 'throws', 'new', 'import', 'package', 'class', 'interface', 'enum', 'trait',
+        'extends', 'implements', 'assert', 'break', 'continue', 'as', 'in', 'instanceof', 'true', 'false', 'null',
+      ]);
+
+      const splitTopLevelCommas = (slice) => {
+        const parts = [];
+        let current = [];
+        let angle = 0;
+        let paren = 0;
+        let bracket = 0;
+        for (const tok of slice) {
+          if (tok === '<') angle++;
+          else if (tok === '>' && angle > 0) angle--;
+          else if (tok === '(') paren++;
+          else if (tok === ')' && paren > 0) paren--;
+          else if (tok === '[') bracket++;
+          else if (tok === ']' && bracket > 0) bracket--;
+          else if (tok === ',' && angle === 0 && paren === 0 && bracket === 0) {
+            if (current.length) parts.push(current);
+            current = [];
+            continue;
+          }
+          current.push(tok);
+        }
+        if (current.length) parts.push(current);
+        return parts;
+      };
+
+      const parseParam = (part) => {
+        const filtered = [];
+        for (let k = 0; k < part.length; k++) {
+          if (part[k] === '@') {
+            k++;
+            while (k < part.length && part[k] === '.') k += 2;
+            if (part[k] === '(') {
+              let d = 1;
+              k++;
+              while (k < part.length && d > 0) {
+                if (part[k] === '(') d++;
+                else if (part[k] === ')') d--;
+                k++;
+              }
+              k--;
+            }
+            continue;
+          }
+          if (part[k] === '=') break;
+          if (part[k] === 'final') continue;
+          filtered.push(part[k]);
+        }
+        if (!filtered.length) return null;
+        const name = filtered[filtered.length - 1];
+        if (!identifier.test(name)) return null;
+        const typeTokens = filtered.slice(0, -1);
+        let type = typeTokens.join(' ')
+          .replace(/\s*\.\s*/g, '.')
+          .replace(/\s*\[\s*\]/g, '[]')
+          .replace(/\s*<\s*/g, '<')
+          .replace(/\s*>\s*/g, '>')
+          .replace(/\s*,\s*/g, ', ')
+          .trim();
+        if (!type) type = 'Object';
+        const isArray = type.endsWith('[]') || type.endsWith('...');
+        const baseType = type.replace(/(\[\]|\.\.\.)$/, '');
+        const isOutput = !isArray && this._isSapMappingType(baseType, 'Output');
+        const isContext = !isArray && this._isSapMappingType(baseType, 'MappingContext');
+        return { name, type, isArray, isOutput, isContext };
+      };
+
+      const udfs = [];
+      let braceDepth = 0;
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok === '{') {
+          braceDepth++;
+          continue;
+        }
+        if (tok === '}') {
+          if (braceDepth > 0) braceDepth--;
+          continue;
+        }
+        if (braceDepth !== 0) continue;
+        if (tok !== '(' || i < 2) continue;
+
+        const name = tokens[i - 1];
+        if (!identifier.test(name) || keywords.has(name) || tokens[i - 2] === '.') continue;
+
+        // Walk backward to collect modifier/return type prefix.
+        let start = i - 2;
+        let angleBack = 0;
+        let foundPrefix = false;
+        while (start >= 0) {
+          const prev = tokens[start];
+          if ([';', '}', '{', '=', ',', ')', '(', '?'].includes(prev)) break;
+          if (prev === '>') { angleBack++; start--; continue; }
+          if (prev === '<' && angleBack > 0) { angleBack--; start--; continue; }
+          if (modifiers.has(prev)) { foundPrefix = true; start--; continue; }
+          if (angleBack > 0 || prev === '.' || prev === '[' || prev === ']') { start--; continue; }
+          if (identifier.test(prev) && !keywords.has(prev)) { foundPrefix = true; start--; continue; }
+          break;
+        }
+        if (!foundPrefix) continue;
+        const prefix = tokens.slice(start + 1, i - 1);
+        if (!prefix.length) continue;
+
+        // Find matching ')'.
+        let closeIdx = -1;
+        let pDepth = 1;
+        for (let j = i + 1; j < tokens.length; j++) {
+          if (tokens[j] === '(') pDepth++;
+          else if (tokens[j] === ')') {
+            pDepth--;
+            if (pDepth === 0) { closeIdx = j; break; }
+          }
+        }
+        if (closeIdx === -1) continue;
+
+        // Skip optional throws clause; require '{' for a method declaration.
+        let bodyIdx = closeIdx + 1;
+        if (tokens[bodyIdx] === 'throws') {
+          bodyIdx++;
+          while (bodyIdx < tokens.length && tokens[bodyIdx] !== '{' && tokens[bodyIdx] !== ';') {
+            bodyIdx++;
+          }
+        }
+        if (tokens[bodyIdx] !== '{') continue;
+
+        if (name === 'processData') {
+          return [];
+        }
+
+        const paramParts = splitTopLevelCommas(tokens.slice(i + 1, closeIdx));
+        const params = [];
+        let validParams = true;
+        for (const part of paramParts) {
+          const parsed = parseParam(part);
+          if (!parsed) { validParams = false; break; }
+          params.push(parsed);
+        }
+        if (!validParams || !params.length) continue;
+
+        const hasOutput = params.some(p => p.isOutput);
+        const hasContext = params.some(p => p.isContext);
+        if (!hasOutput && !hasContext) continue;
+
+        const returnTypeTokens = prefix.filter(t => !modifiers.has(t));
+        const returnType = returnTypeTokens.join(' ')
+          .replace(/\s*\.\s*/g, '.')
+          .replace(/\s*\[\s*\]/g, '[]')
+          .trim() || 'Object';
+
+        if (!udfs.some(u => u.name === name)) {
+          udfs.push({ name, returnType, hasOutput, hasContext, params });
+        }
+      }
+      return udfs;
+    },
+
     _detectGroovyInputs(script) {
       // Tokenize comments and strings as units so examples in them aren't treated as calls.
-      const tokens = (script.match(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|\$\/[\s\S]*?\/\$|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[\p{ID_Start}_$][\p{ID_Continue}$]*|\?\.|\S/gu) || [])
-        .filter(token => !token.startsWith('//') && !token.startsWith('/*'));
+      const tokens = this._tokenizeGroovy(script);
       const identifier = /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u;
       const messageNames = new Set(['message', 'inputMessage']);
+      for (const udf of this._detectGroovyUdfs(script)) {
+        for (const param of udf.params) {
+          if (param.isContext) messageNames.add(param.name);
+        }
+      }
       const found = { exchangeProperties: new Map(), headers: new Map() };
       const member = token => token === '.' || token === '?.';
       const literal = token => {
@@ -862,8 +1161,31 @@ def Message processData(Message message) {
       this._lastDetectedScript = script;
       this._lastDetectedType = this.transformationType;
       const activeValue = this.activeInputValue();
+      if (this.transformationType === 'groovy') {
+        const wasUdf = this.detectedUdfs.length > 0;
+        const detected = this._detectGroovyUdfs(script);
+        this.detectedUdfs = detected;
+        if (detected.length > 0) {
+          if (!detected.some(u => u.name === this.selectedUdfName)) {
+            this.selectedUdfName = detected[0].name;
+          }
+          this._syncUdfArgsForActive();
+          if (!wasUdf && this.activeInputId === 'payload') {
+            this.activeInputId = 'udfArgs';
+            this.activeInputIds.groovy = 'udfArgs';
+          }
+        } else {
+          this.selectedUdfName = '';
+          this.udfArgs = [];
+          this.selectedUdfArgName = '';
+          if (this.activeInputId === 'udfArgs') {
+            this.activeInputId = 'payload';
+            this.activeInputIds.groovy = 'payload';
+          }
+        }
+      }
       this.inputs = this._withDetectedInputs(script, this.inputs);
-      if (!this.activeInput()) this.switchInputTab('payload');
+      if (!this.activeInput()) this.switchInputTab(this.isUdfMode() ? 'udfArgs' : 'payload');
       else if (this.activeInputValue() !== activeValue) this._refreshInputEditor();
     },
 
@@ -891,8 +1213,9 @@ def Message processData(Message message) {
       this.inputs = type === 'groovy'
         ? (this.groovyInputs ?? this.inputs)
         : this.xsltInputs;
-      if (!this.inputs.some(input => input.id === this.activeInputIds[type])) {
-        this.activeInputIds[type] = 'payload';
+      const validUdfTab = type === 'groovy' && this.isUdfMode() && this.activeInputIds[type] === 'udfArgs';
+      if (!validUdfTab && !this.inputs.some(input => input.id === this.activeInputIds[type])) {
+        this.activeInputIds[type] = (type === 'groovy' && this.isUdfMode()) ? 'udfArgs' : 'payload';
       }
       this.activeInputId = this.activeInputIds[type];
       this.outputFormat = type === 'xslt' ? 'XML' : this.groovyOutputFormat;
@@ -923,21 +1246,33 @@ def Message processData(Message message) {
         ),
         theme: 'default',
         lineNumbers: true,
-        tabSize: 2
+        tabSize: 2,
+        extraKeys: {
+          'Ctrl-Enter': () => { this.executeTransform(); },
+          'Cmd-Enter': () => { this.executeTransform(); },
+        },
       });
       
       window.cmEditors.transformEditor = CodeMirror.fromTextArea(document.getElementById('transformEditor'), {
         mode: this.getTransformationMode(),
         theme: 'default',
         lineNumbers: true,
-        tabSize: 2
+        tabSize: 2,
+        extraKeys: {
+          'Ctrl-Enter': () => { this.executeTransform(); },
+          'Cmd-Enter': () => { this.executeTransform(); },
+        },
       });
       
       window.cmEditors.outputEditor = CodeMirror.fromTextArea(document.getElementById('outputEditor'), {
         mode: this.getModeForFormat(this.outputFormat),
         theme: 'default',
         lineNumbers: true,
-        tabSize: 2
+        tabSize: 2,
+        extraKeys: {
+          'Ctrl-Enter': () => { this.executeTransform(); },
+          'Cmd-Enter': () => { this.executeTransform(); },
+        },
       });
 
       // Remove this old $watch for inputFormat
@@ -952,9 +1287,16 @@ def Message processData(Message message) {
       this.$watch('showInputPane', () => { setTimeout(() => { window._resizeCM(); }, 350) });
       this.$watch('showTransformPane', () => { setTimeout(() => { window._resizeCM(); }, 350) });
       this.$watch('showOutputPane', () => { setTimeout(() => { window._resizeCM(); }, 350) });
-      this.$watch('showConsolePane', () => {
+      this.$watch('showConsolePane', (open) => {
+        if (open) {
+          this.consoleUnread = false;
+        }
         setTimeout(() => { window._resizeCM(); }, 50);
         setTimeout(() => { window._resizeCM(); }, 350);
+      });
+      this.$watch('outputViewMode', () => {
+        setTimeout(() => { window._resizeCM(); }, 50);
+        setTimeout(() => { window._resizeCM(); }, 200);
       });
       this.$watch('showRightSidebar', () => {
         if (!this.showRightSidebar) {
@@ -1012,6 +1354,17 @@ def Message processData(Message message) {
       setTimeout(() => { window._resizeCM(); }, 150);
       // Resize on window resize
       window.addEventListener('resize', () => { window._resizeCM(); });
+      // Ctrl+Enter / Cmd+Enter shortcut to run Transform (except inside AI prompt box)
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          const target = event.target;
+          const isAiPrompt = target?.tagName === 'TEXTAREA' &&
+            target.getAttribute('x-model') === 'aiPrompt';
+          if (isAiPrompt || this.showAddInputModal || this.showSettings) return;
+          event.preventDefault();
+          void this.executeTransform();
+        }
+      });
       this.initCpiPlaygroundImportBridge();
       void this._importLegacyTrace();
       void this._importXsltShareFragment();
@@ -1024,6 +1377,10 @@ def Message processData(Message message) {
     },
 
     switchInputRole(role) {
+       if (role === 'udfArgs' && this.isUdfMode()) {
+           this.switchInputTab('udfArgs');
+           return;
+       }
        if (role === 'xsltParam' && this.transformationType === 'xslt') {
            const param = this.inputs.find(input => input.role === role);
            if (param) this.switchInputTab(param.id);
@@ -1155,7 +1512,11 @@ def Message processData(Message message) {
     clearPane(pane) {
       if (pane === 'input') window.cmEditors.inputEditor.setValue('');
       if (pane === 'transform') window.cmEditors.transformEditor.setValue('');
-      if (pane === 'console') this.consoleLogs = '';
+      if (pane === 'console') {
+        this.consoleLogs = '';
+        this.consoleUnread = false;
+        this.consoleHasError = false;
+      }
       if (pane === 'output') {
         if (this.activeOutputTab === 'payload') this.outputResult.output = '';
         else {
@@ -1196,10 +1557,190 @@ def Message processData(Message message) {
       URL.revokeObjectURL(url);
     },
 
+    _serializeUdfArgs(udfArgs) {
+      return udfArgs.map(arg => {
+        if (arg.isArray) {
+          let parsed;
+          try {
+            parsed = JSON.parse(arg.content.trim() || '[]');
+          } catch {
+            throw new Error(`Invalid JSON array for UDF argument "${arg.name}".`);
+          }
+          if (!Array.isArray(parsed)) {
+            throw new Error(`UDF argument "${arg.name}" (${arg.type}) must be a JSON array.`);
+          }
+          return parsed;
+        }
+        if (arg.format === 'JSON' || arg.format === 'JAVA') {
+          if (!arg.content.trim()) {
+            throw new Error(`Enter a JSON value for UDF argument "${arg.name}".`);
+          }
+          try {
+            return JSON.parse(arg.content);
+          } catch {
+            throw new Error(`Invalid ${arg.format === 'JAVA' ? 'Java JSON' : 'JSON'} for UDF argument "${arg.name}".`);
+          }
+        }
+        return arg.content;
+      });
+    },
+
+    getExamplesByGroup(group) {
+      const list = window.CPI_PLAYGROUND_EXAMPLES || [];
+      return list.filter(example => example.group === group);
+    },
+
+    loadExample(exampleId) {
+      if (this.isExecuting || this.isAiLoading) return;
+      const example = (window.CPI_PLAYGROUND_EXAMPLES || []).find(item => item.id === exampleId);
+      if (!example) return;
+      this.showExamplesMenu = false;
+
+      if (example.transformationType !== this.transformationType) {
+        this.setTransformationType(example.transformationType);
+      }
+
+      const payload = example.payload
+        ? {
+            id: 'payload',
+            role: 'payload',
+            format: example.payload.format,
+            content: example.payload.content,
+          }
+        : {
+            id: 'payload',
+            role: 'payload',
+            format: example.transformationType === 'xslt' ? 'XML' : 'JSON',
+            content: '',
+          };
+
+      const nextInputs = [payload];
+      if (example.transformationType === 'groovy') {
+        for (const role of ['headers', 'exchangeProperties']) {
+          const entries = (example[role] ?? []).map(entry => ({
+            name: entry.name,
+            format: entry.format,
+            content: entry.content,
+            detected: false,
+          }));
+          if (entries.length) {
+            nextInputs.push({
+              id: role,
+              role,
+              label: role === 'headers' ? 'Headers' : 'Exchange Properties',
+              entries,
+              selectedEntry: entries[0].name,
+            });
+          }
+        }
+      } else {
+        for (const param of example.xsltParams ?? []) {
+          nextInputs.push({
+            id: param.id,
+            label: param.id,
+            role: 'xsltParam',
+            format: param.format,
+            content: param.content,
+            detected: false,
+          });
+        }
+      }
+
+      this.inputs = nextInputs;
+      if (example.transformationType === 'groovy') {
+        this.groovyInputs = nextInputs;
+        this.detectedUdfs = this._detectGroovyUdfs(example.script);
+        if (this.detectedUdfs.length > 0) {
+          this.selectedUdfName = example.udf?.function && this.detectedUdfs.some(u => u.name === example.udf.function)
+            ? example.udf.function
+            : this.detectedUdfs[0].name;
+          this._udfArgHistory = {};
+          this.udfArgs = [];
+          this.selectedUdfArgName = '';
+          this._syncUdfArgsForActive();
+          for (const preset of example.udf?.args ?? []) {
+            const targetArg = this.udfArgs.find(arg => arg.name === preset.name);
+            if (targetArg) {
+              targetArg.format = preset.format;
+              targetArg.content = preset.content;
+              this._udfArgHistory[this._udfArgHistoryKey(targetArg)] = {
+                format: targetArg.format,
+                content: targetArg.content,
+              };
+            }
+          }
+          this.selectedUdfArgName = this.udfArgs[0]?.name ?? '';
+        } else {
+          this.selectedUdfName = '';
+          this.udfArgs = [];
+          this.selectedUdfArgName = '';
+        }
+      } else {
+        this.xsltInputs = nextInputs;
+      }
+
+      this.activeInputId = this.isUdfMode() ? 'udfArgs' : 'payload';
+      this.activeInputIds[example.transformationType] = this.activeInputId;
+      this.transformationScripts[example.transformationType] = example.script;
+      this.outputFormat = example.outputFormat ?? (example.transformationType === 'xslt' ? 'XML' : 'JSON');
+      if (example.transformationType === 'groovy') {
+        this.groovyOutputFormat = this.outputFormat;
+      }
+      this.outputResult = { output: '', headers: {}, exchangeProperties: {} };
+      this.consoleLogs = '';
+      this.consoleUnread = false;
+      this.consoleHasError = false;
+      this.lastOutputDiff = null;
+      this.activeOutputTab = 'payload';
+      this.activeOutputEntry = { headers: '', exchangeProperties: '' };
+      this.outputMetadataFormats = { headers: {}, exchangeProperties: {} };
+      this.showInputPane = true;
+      this.showTransformPane = true;
+      this.showOutputPane = true;
+      this.showAddInputModal = false;
+      this.importNoticeIsError = false;
+      this.importNotice = `Loaded example "${example.title}". Click Transform to run it.`;
+
+      const transformEditor = window.cmEditors?.transformEditor;
+      if (transformEditor) {
+        transformEditor.setOption('mode', this.getTransformationMode());
+        transformEditor.setValue(example.script);
+      }
+      this._lastDetectedScript = example.script;
+      this._lastDetectedType = example.transformationType;
+      this._refreshInputEditor();
+      this._renderOutputTab();
+      if (window.cmEditors?.outputEditor) {
+        window.cmEditors.outputEditor.setOption('mode', this.getModeForFormat(this.outputFormat));
+      }
+    },
+
     getTransformRequest() {
       this._saveInputEditor();
       const script = window.cmEditors.transformEditor.getValue();
       this._syncDetectedInputs(script);
+      if (this.isUdfMode()) {
+        const udf = this.activeUdf();
+        const outputNames = udf.params.filter(p => p.isOutput).map(p => p.name);
+        const udfPayload = {
+          function: udf.name,
+          args: this._serializeUdfArgs(this.udfArgs),
+        };
+        if (outputNames.length > 1) {
+          udfPayload.output_names = outputNames;
+        }
+        return {
+          transformation_type: this.transformationType,
+          transform_script: script,
+          output_format: this.outputFormat,
+          inputs: this.inputs
+            .filter(input => input.role !== 'payload')
+            .map(({id, role, format, content, detected, seed, source, entries}) =>
+              entries ? {id, role, entries: entries.map(entry => ({...entry}))} :
+                {id, role, format, content, detected, seed, source}),
+          udf: udfPayload,
+        };
+      }
       return {
         transformation_type: this.transformationType,
         transform_script: script,
@@ -1268,7 +1809,14 @@ def Message processData(Message message) {
       if (this.isExecuting || this.isAiLoading) return;
       this.isExecuting = true;
       try {
-        this.showTransformResult(await this.runTransform(this.getTransformRequest()));
+        let request;
+        try {
+          request = this.getTransformRequest();
+        } catch (error) {
+          this.showTransformResult({ error: error.message });
+          return;
+        }
+        this.showTransformResult(await this.runTransform(request));
       } finally {
         this.isExecuting = false;
       }
@@ -1276,6 +1824,12 @@ def Message processData(Message message) {
 
     showTransformResult(result) {
       this.consoleLogs = typeof result.logs === 'string' ? result.logs : '';
+      this.consoleHasError = Boolean(result.error);
+      if (!this.showConsolePane && (this.consoleLogs || this.consoleHasError)) {
+        this.consoleUnread = true;
+      } else if (this.showConsolePane) {
+        this.consoleUnread = false;
+      }
       this.outputResult = result.error
         ? { output: `Error: ${result.error}`, headers: {}, exchangeProperties: {} }
         : {
@@ -1439,9 +1993,157 @@ def Message processData(Message message) {
       return serialized;
     },
 
+    parsedQueueOutput() {
+      if (!this.isUdfMode() || this.activeOutputTab !== 'payload' || this.outputFormat !== 'JSON') {
+        return null;
+      }
+      const udf = this.activeUdf();
+      if (!udf?.hasOutput) return null;
+      const raw = this.outputResult?.output ?? '';
+      if (!raw.trim()) return null;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return null;
+      }
+      if (Array.isArray(parsed)) {
+        const outputName = udf.params?.find(p => p.isOutput)?.name || 'output';
+        return { kind: 'single', columns: [{ name: outputName, values: parsed }] };
+      }
+      if (parsed && typeof parsed === 'object') {
+        const entries = Object.entries(parsed);
+        if (entries.length > 0 && entries.every(([, val]) => Array.isArray(val))) {
+          return { kind: 'multi', columns: entries.map(([name, values]) => ({ name, values })) };
+        }
+      }
+      return null;
+    },
+
+    canShowQueueView() {
+      return this.parsedQueueOutput() !== null;
+    },
+
+    queueRowCount(parsed = this.parsedQueueOutput()) {
+      if (!parsed?.columns?.length) return 0;
+      return parsed.columns.reduce((max, col) => Math.max(max, col.values.length), 0);
+    },
+
+    queueCellBadge(value) {
+      if (value === undefined) return { label: '—', cls: 'text-slate-400' };
+      if (value === null) return { label: 'null', cls: 'bg-rose-50 text-rose-700 border border-rose-200 italic' };
+      if (value === 'SUPPRESS') return { label: 'SUPPRESS', cls: 'bg-amber-100 text-amber-800 border border-amber-300 font-bold' };
+      if (value === 'CONTEXT_CHANGE') return { label: 'CONTEXT_CHANGE', cls: 'bg-sky-100 text-sky-800 border border-sky-300 font-bold' };
+      if (value === 'XSI_NIL') return { label: 'XSI_NIL', cls: 'bg-slate-200 text-slate-700 border border-slate-300 font-bold' };
+      if (value === '') return { label: '"" (empty)', cls: 'bg-slate-50 text-slate-400 border border-slate-200 italic' };
+      if (typeof value === 'boolean') return { label: String(value), cls: 'bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono' };
+      if (typeof value === 'number') return { label: String(value), cls: 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono' };
+      if (typeof value === 'object') return { label: JSON.stringify(value), cls: 'bg-slate-100 text-slate-700 border border-slate-300 font-mono' };
+      return { label: String(value), cls: 'bg-white text-slate-800 border border-slate-200 font-mono' };
+    },
+
+    _formatDiffValue(value) {
+      if (value === undefined) return '(missing)';
+      if (typeof value === 'string') return JSON.stringify(value);
+      return JSON.stringify(value);
+    },
+
+    _summarizeOutputDiff(actualRaw, expectedRaw, format, maxItems = 10) {
+      const items = [];
+      let total = 0;
+      const push = (path, expected, actual) => {
+        total++;
+        if (items.length < maxItems) {
+          items.push({ path, expected: this._formatDiffValue(expected), actual: this._formatDiffValue(actual) });
+        }
+      };
+
+      if (format === 'JSON' || format === 'JAVA') {
+        let actualParsed, expectedParsed;
+        try {
+          actualParsed = JSON.parse(actualRaw);
+          expectedParsed = JSON.parse(expectedRaw);
+        } catch {
+          actualParsed = undefined;
+          expectedParsed = undefined;
+        }
+        if (actualParsed !== undefined && expectedParsed !== undefined) {
+          const walk = (path, exp, act) => {
+            if (Array.isArray(exp) && Array.isArray(act)) {
+              const len = Math.max(exp.length, act.length);
+              for (let i = 0; i < len; i++) {
+                walk(`${path}[${i}]`, exp[i], act[i]);
+              }
+              return;
+            }
+            if (exp && act && typeof exp === 'object' && typeof act === 'object' &&
+                !Array.isArray(exp) && !Array.isArray(act)) {
+              const keys = new Set([...Object.keys(exp), ...Object.keys(act)]);
+              for (const key of keys) {
+                const childPath = path ? `${path}.${key}` : key;
+                const hasExp = Object.prototype.hasOwnProperty.call(exp, key);
+                const hasAct = Object.prototype.hasOwnProperty.call(act, key);
+                if (!hasExp || !hasAct) {
+                  push(childPath, hasExp ? exp[key] : undefined, hasAct ? act[key] : undefined);
+                } else {
+                  walk(childPath, exp[key], act[key]);
+                }
+              }
+              return;
+            }
+            if (!Object.is(exp, act)) {
+              push(path || 'root', exp, act);
+            }
+          };
+          walk('', expectedParsed, actualParsed);
+          return { matches: total === 0, total, items };
+        }
+      }
+
+      const norm = v => String(v ?? '').replace(/\r\n/g, '\n').trim();
+      const actLines = norm(actualRaw).split('\n');
+      const expLines = norm(expectedRaw).split('\n');
+      const maxLen = Math.max(actLines.length, expLines.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (actLines[i] !== expLines[i]) {
+          push(`line ${i + 1}`, expLines[i], actLines[i]);
+        }
+      }
+      return { matches: total === 0, total, items };
+    },
+
+    _summarizeMetadataDiff(result, expected) {
+      const items = [];
+      for (const role of ['headers', 'exchangeProperties']) {
+        const label = role === 'headers' ? 'header' : 'exchangeProperty';
+        const actual = result[role] ?? {};
+        for (const [name, expVal] of Object.entries(expected[role] ?? {})) {
+          if (!Object.prototype.hasOwnProperty.call(actual, name)) {
+            items.push({ path: `${label}.${name}`, expected: this._formatDiffValue(expVal), actual: '(missing)' });
+          } else if (this.outputMetadataFormats[role]?.[name] === 'JSON') {
+            if (typeof actual[name] !== 'string' || !this._matchesExpectedOutput(actual[name], expVal, 'JSON')) {
+              items.push({ path: `${label}.${name}`, expected: this._formatDiffValue(expVal), actual: this._formatDiffValue(actual[name]) });
+            }
+          } else if (!this._sameOutputValue(actual[name], expVal)) {
+            items.push({ path: `${label}.${name}`, expected: this._formatDiffValue(expVal), actual: this._formatDiffValue(actual[name]) });
+          }
+        }
+      }
+      return items;
+    },
+
+    outputPrimaryTabLabel() {
+      if (!this.isUdfMode()) return 'Payload';
+      const udf = this.activeUdf();
+      const outputCount = (udf?.params ?? []).filter(p => p.isOutput).length;
+      if (outputCount > 1) return 'Queues';
+      if (outputCount === 1) return 'Queue';
+      return 'Result';
+    },
+
     _getOutputContent(tab = this.activeOutputTab) {
       if (tab === 'payload') {
-        if (this.outputFormat === 'JAVA') {
+        if (this.outputFormat === 'JAVA' || (this.isUdfMode() && this.outputFormat === 'JSON')) {
           try {
             return JSON.stringify(JSON.parse(this.outputResult.output), null, 2);
           } catch {
@@ -1495,7 +2197,13 @@ def Message processData(Message message) {
     async submitAiPrompt() {
       if (!this.aiPrompt.trim() || this.isAiLoading || this.isExecuting) return;
 
-      const request = this.getTransformRequest();
+      let request;
+      try {
+        request = this.getTransformRequest();
+      } catch (error) {
+        this.aiError = error.message;
+        return;
+      }
       this._saveOutputEditor();
       const expected = this.activeOutputTab === 'payload'
         ? window.cmEditors.outputEditor.getValue() : this.outputResult.output;
@@ -1581,38 +2289,85 @@ def Message processData(Message message) {
           inherit_github_env: this.inheritGithubEnv,
           app_session_key: window.APP_SESSION_KEY,
         };
-        const reverse = feature === 'cpi_generate_input_from_transform';
-        const body = request.inputs.find(input => input.role === 'payload');
-        const fence = reverse ? {JSON: 'json', JAVA: 'json', XML: 'xml', TXT: 'text'}[body.format]
-          : request.transformation_type === 'xslt' ? 'xml' : 'groovy';
-        let nextQuery = query;
-        let generated = '';
-        let generatedInputs;
-        let result;
-        const maxAttempts = recover ? 3 : 1;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-          const text = await this._streamAiResponse(payload, nextQuery, token);
-          if (this.aiError) break;
-          if (!text.trim()) {
-            this.aiError = 'The AI provider did not return a result.';
-            break;
-          }
-          generated = this._extractCodeBlock(text, fence);
-          if (!reverse) generatedInputs = this._withDetectedInputs(generated, request.inputs);
-          if (!recover) break;
+      const reverse = feature === 'cpi_generate_input_from_transform';
+      const body = request.inputs.find(input => input.role === 'payload');
+      if (reverse && request.udf && !body) {
+        this.aiError = 'Reverse-generating inputs from a script is only supported for Groovy iFlow scripts and XSLT.';
+        this.isAiLoading = false;
+        return;
+      }
+      const fence = reverse ? {JSON: 'json', JAVA: 'json', XML: 'xml', TXT: 'text'}[body?.format ?? 'TXT']
+        : request.transformation_type === 'xslt' ? 'xml' : 'groovy';
+      let nextQuery = query;
+      let generated = '';
+      let generatedInputs;
+      let result;
+      const maxAttempts = recover ? 3 : 1;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const text = await this._streamAiResponse(payload, nextQuery, token);
+        if (this.aiError) break;
+        if (!text.trim()) {
+          this.aiError = 'The AI provider did not return a result.';
+          break;
+        }
+        generated = this._extractCodeBlock(text, fence);
+        if (!reverse) generatedInputs = this._withDetectedInputs(generated, request.inputs);
+        if (!recover) break;
 
-          payload.params.transform_script = generated;
-          payload.params.inputs = this._serializeInputs(generatedInputs);
-          result = await this.runTransform({ ...request, transform_script: generated, inputs: generatedInputs });
+        let attemptUdf = request.udf;
+        if (request.udf) {
+          const detectedFromGenerated = this._detectGroovyUdfs(generated);
+          const matching = detectedFromGenerated.find(u => u.name === request.udf.function) ?? detectedFromGenerated[0];
+          if (matching) {
+            const outputNames = matching.params.filter(p => p.isOutput).map(p => p.name);
+            attemptUdf = {
+              function: matching.name,
+              args: request.udf.args,
+              ...(outputNames.length > 1 ? { output_names: outputNames } : {}),
+            };
+          }
+          payload.params.udf = attemptUdf;
+        }
+        payload.params.transform_script = generated;
+        payload.params.inputs = this._serializeInputs(generatedInputs);
+        result = await this.runTransform({
+          ...request,
+          transform_script: generated,
+          inputs: generatedInputs,
+          ...(attemptUdf ? { udf: attemptUdf } : {}),
+        });
           const matches = !result.error && this._matchesExpectedOutput(result.output, expected, format) &&
             this._matchesExpectedOutputMetadata(result, expectedOutputMetadata);
-          const detail = result.error || (matches ? 'Output matches the expected result.' : 'Output differs from the expected result.');
+          let detail;
+          let diffReport = null;
+          if (result.error) {
+            detail = result.error;
+            this.lastOutputDiff = null;
+          } else if (matches) {
+            detail = 'Output matches the expected result.';
+            this.lastOutputDiff = null;
+          } else {
+            const outputDiff = this._matchesExpectedOutput(result.output, expected, format)
+              ? { matches: true, total: 0, items: [] }
+              : this._summarizeOutputDiff(result.output, expected, format);
+            const metaItems = this._summarizeMetadataDiff(result, expectedOutputMetadata);
+            const allItems = [...outputDiff.items, ...metaItems].slice(0, 10);
+            const total = outputDiff.total + metaItems.length;
+            diffReport = { matches: false, total, items: allItems };
+            this.lastOutputDiff = diffReport;
+            const summaryLines = allItems.map(item => `${item.path}: expected ${item.expected}, got ${item.actual}`);
+            if (total > allItems.length) summaryLines.push(`...and ${total - allItems.length} more difference(s)`);
+            detail = `Output differs from the expected result (${total} mismatch${total === 1 ? '' : 'es'}):\n${summaryLines.join('\n')}`;
+          }
           this.thinkingSteps.push({ content: `Attempt ${attempt}/${maxAttempts}: ${detail}`, role: 'system' });
           this._scrollToBottom();
           if (matches || result.unavailable) break;
 
+          const diffSection = diffReport?.items?.length
+            ? `\nMismatches:\n${diffReport.items.map(i => `- ${i.path}: expected ${i.expected}, got ${i.actual}`).join('\n')}`
+            : '';
           const feedback = result.error ? `Execution error: ${result.error}` :
-            `Actual output:\n${result.output.slice(0, 8000)}\nActual headers:\n${JSON.stringify(result.headers ?? {})}` +
+            `Actual output:\n${result.output.slice(0, 8000)}${diffSection}\nActual headers:\n${JSON.stringify(result.headers ?? {})}` +
             `\nActual exchange properties:\n${JSON.stringify(result.exchangeProperties ?? {})}`;
           nextQuery = `${query}\n\nThe previous script did not match the expected output. Revise it using this execution feedback:\n${feedback}`;
         }

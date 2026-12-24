@@ -441,6 +441,47 @@ class TransformApiTest(unittest.TestCase):
         self.assertIn("JDK 17", response.json()["error"])
         which.assert_called_once_with("java")
 
+    def test_udf_is_rejected_for_xslt_mode(self):
+        response = self.client.post(ENDPOINT, json={
+            "transformation_type": "xslt",
+            "transform_script": XSLT,
+            "inputs": [{"id": "payload", "role": "payload", "format": "XML", "content": "<in/>"}],
+            "udf": {"function": "sample", "args": ["abc"]},
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Groovy", response.json()["error"])
+
+    def test_udf_allows_omitted_payload_and_builds_udf_job(self):
+        job = build_job({
+            "transformation_type": "groovy",
+            "transform_script": "import com.sap.it.api.mapping.*\ndef String greet(String name, MappingContext context) { return 'hi ' + name }",
+            "inputs": [
+                {"id": "headers", "role": "headers", "format": "JSON", "content": '{"Lang":"en"}'},
+            ],
+            "udf": {"function": "greet", "args": ["world"]},
+        })
+        self.assertEqual(job["body"], "")
+        self.assertIsNone(job["body_format"])
+        self.assertEqual(job["headers"], {"Lang": "en"})
+        self.assertEqual(job["udf"], {"function": "greet", "args": ["world"]})
+
+        with (
+            patch.dict(os.environ, {"CPI_RUNNER_IMAGE": "test-runner", "CPI_RUNNER_URL": ""}),
+            patch.object(transformation.shutil, "which", return_value="docker"),
+            patch.object(transformation, "_run_isolated", return_value=({
+                "output": "hi world", "headers": {"Lang": "en"}, "exchangeProperties": {},
+            }, 200)) as run,
+        ):
+            response = self.client.post(ENDPOINT, json={
+                "transformation_type": "groovy",
+                "transform_script": "import com.sap.it.api.mapping.*\ndef String greet(String name, MappingContext context) { return 'hi ' + name }",
+                "udf": {"function": "greet", "args": ["world"]},
+            })
+        self.assertEqual(response.status_code, 200)
+        sent_job = json.loads(run.call_args.args[0])
+        self.assertEqual(sent_job["udf"], {"function": "greet", "args": ["world"]})
+        self.assertEqual(response.json()["output"], "hi world")
+
 
 @unittest.skipUnless(
     shutil.which("javac") and (Path(__file__).resolve().parents[1] / "runner" / "groovy-runner.jar").is_file(),
@@ -615,6 +656,65 @@ def processData(message) {
                     self.assertEqual(result["headerFormats"], formats)
                     self.assertEqual(result["exchangeProperties"], properties)
                     self.assertEqual(result["exchangePropertyFormats"], formats)
+
+    def test_local_runner_executes_single_value_and_queue_udfs(self):
+        app = FastAPI()
+        app.include_router(transformation.router)
+        single_udf = """
+import com.sap.it.api.mapping.*
+
+def String combine(String val, MappingContext context) {
+    def prefix = context.getHeader('Prefix') ?: 'EMPTY'
+    def tag = context.getProperty('Tag') ?: 'DEFAULT'
+    context.setProperty('Visited', 'yes')
+    return "${prefix}:${tag}:${val}"
+}
+"""
+        queue_udf = """
+import com.sap.it.api.mapping.*
+
+public void filterPositive(String[] labels, int[] counts, Output output) {
+    for (int i = 0; i < labels.length; i++) {
+        if (output.isSuppress(labels[i]) || counts[i] <= 0) {
+            output.addSuppress()
+        } else {
+            output.addValue("${labels[i]}=${counts[i]}")
+        }
+        if (i == 1) {
+            output.addContextChange()
+        }
+    }
+    output.addValue(true)
+}
+"""
+        with (
+            TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client,
+            patch.dict(os.environ, {"CPI_RUNNER_MODE": "local", "CPI_RUNNER_IMAGE": "", "CPI_RUNNER_URL": ""}),
+        ):
+            single = client.post(ENDPOINT, json={
+                "transformation_type": "groovy",
+                "transform_script": single_udf,
+                "inputs": [
+                    {"id": "headers", "role": "headers", "format": "JSON", "content": '{"Prefix":"HDR"}'},
+                    {"id": "exchangeProperties", "role": "exchangeProperties", "format": "JSON", "content": '{"Tag":"PROP"}'},
+                ],
+                "udf": {"function": "combine", "args": ["abc"]},
+            })
+            self.assertEqual(single.status_code, 200, single.text)
+            self.assertEqual(single.json()["output"], "HDR:PROP:abc")
+            self.assertEqual(single.json()["exchangeProperties"]["Visited"], "yes")
+
+            queue = client.post(ENDPOINT, json={
+                "transformation_type": "groovy",
+                "transform_script": queue_udf,
+                "udf": {"function": "filterPositive", "args": [["alpha", "SUPPRESS", "beta"], [2, 5, 0]]},
+            })
+            self.assertEqual(queue.status_code, 200, queue.text)
+            self.assertEqual(queue.json()["outputFormat"], "JSON")
+            self.assertEqual(
+                json.loads(queue.json()["output"]),
+                ["alpha=2", "SUPPRESS", "CONTEXT_CHANGE", "SUPPRESS", True],
+            )
 
 
 @unittest.skipUnless(os.environ.get("CPI_TEST_RUNNER_JAR"), "Set CPI_TEST_RUNNER_JAR to test the Java worker.")
@@ -834,6 +934,96 @@ Message processData(Message message) {
         </xsl:stylesheet>"""
         result = self.run_fixture({"transformation_type": "xslt", "transform_script": script, "input_payload": "<in/>"})
         self.assertIn("External stylesheet resources are disabled", result["error"])
+
+    def test_groovy_udf_single_value_and_queue_execution(self):
+        single = self.run_fixture({
+            "transformation_type": "groovy",
+            "transform_script": """
+import com.sap.it.api.mapping.*
+
+def String resolve(String key, MappingContext context) {
+    def h = context.getHeader(key)
+    context.setHeader('Echo', h)
+    context.setProperty('Seen', key)
+    return h == null ? 'MISSING' : h.toString()
+}
+""",
+            "inputs": [
+                {"id": "headers", "role": "headers", "format": "JSON", "content": '{"X-Code":"OK"}'},
+            ],
+            "udf": {"function": "resolve", "args": ["X-Code"]},
+        })
+        self.assertEqual(single["output"], "OK")
+        self.assertEqual(single["headers"]["Echo"], "OK")
+        self.assertEqual(single["exchangeProperties"]["Seen"], "X-Code")
+
+        queue = self.run_fixture({
+            "transformation_type": "groovy",
+            "transform_script": """
+import com.sap.it.api.mapping.*
+
+def void mapValues(String[] vals, int[] nums, Output output, MappingContext context) {
+    for (int i = 0; i < vals.length; i++) {
+        if (nums[i] > 1) {
+            output.addValue(vals[i] + ':' + context.getProperty('Stage'))
+        } else {
+            output.addSuppress()
+        }
+    }
+    output.addContextChange()
+    output.addValue(false)
+}
+""",
+            "inputs": [
+                {"id": "props", "role": "exchangeProperties", "format": "JSON", "content": '{"Stage":"TEST"}'},
+            ],
+            "udf": {"function": "mapValues", "args": [["a", "b"], [3, 0]]},
+        })
+        self.assertEqual(queue["outputFormat"], "JSON")
+        self.assertEqual(json.loads(queue["output"]), ["a:TEST", "SUPPRESS", "CONTEXT_CHANGE", False])
+
+    def test_groovy_udf_multi_output_middle_position_and_zero_data_args(self):
+        multi = self.run_fixture({
+            "transformation_type": "groovy",
+            "transform_script": """
+import com.sap.it.api.mapping.*
+
+public void partitionTokens(String[] tokens, Output headQueue, Output tailQueue, String sep, MappingContext context) {
+    context.setHeader('Count', tokens.length)
+    context.setProperty('SepUsed', sep)
+    for (String t : tokens) {
+        def parts = t.split(sep, 2)
+        headQueue.addValue(parts[0])
+        tailQueue.addValue(parts.length > 1 ? parts[1] : '')
+    }
+}
+""",
+            "udf": {
+                "function": "partitionTokens",
+                "args": [["k1:v1", "k2:v2"], ":"],
+                "output_names": ["headQueue", "tailQueue"],
+            },
+        })
+        self.assertEqual(multi["outputFormat"], "JSON")
+        self.assertEqual(json.loads(multi["output"]), {"headQueue": ["k1", "k2"], "tailQueue": ["v1", "v2"]})
+        self.assertEqual(multi["headers"]["Count"], 2)
+        self.assertEqual(multi["exchangeProperties"]["SepUsed"], ":")
+
+        zero_arg = self.run_fixture({
+            "transformation_type": "groovy",
+            "transform_script": """
+import com.sap.it.api.mapping.*
+
+def String readContextLabel(MappingContext context) {
+    return context.getHeader('Label') ?: 'UNSET'
+}
+""",
+            "inputs": [
+                {"id": "headers", "role": "headers", "format": "JSON", "content": '{"Label":"DEMO"}'},
+            ],
+            "udf": {"function": "readContextLabel", "args": []},
+        })
+        self.assertEqual(zero_arg["output"], "DEMO")
 
 
 @unittest.skipUnless(os.environ.get("CPI_TEST_RUNNER_IMAGE"), "Set CPI_TEST_RUNNER_IMAGE for Docker integration.")
