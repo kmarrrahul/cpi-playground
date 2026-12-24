@@ -82,11 +82,35 @@ CPI Playground strips the trace token from the address bar, decodes it purely cl
 
 ![XSLT transformation with parameters and Console logs](screenshots/XSLT_Transform_With_Params_And_Console.png)
 
-### XSLTDebugX IDE Plugin Setup (SAP CPI Helper)
+### XSLTDebugX IDE (SAP CPI Helper)
+
+One-click XSLT trace import using the **XSLTDebugX IDE** plugin inside the **SAP CPI Helper** browser extension (sample data redacted/fictional for documentation).
+
+#### 1. Enable Plugin & Set Custom URL
 
 Open **CPI Helper → Manage Plugins**, locate **XSLTDebugX IDE**, select **Custom URL** under **External XSLT IDE**, enter your CPI Playground base URL (with trailing slash, or `/share/` appended), and click **Activate**.
 
 ![XSLTDebugX IDE plugin configuration with Custom URL](screenshots/XSLTDebugX_Plugin_Setup.png)
+
+#### 2. Open Trace List in SAP CPI Helper
+
+Click the **`<>`** (**Debug XSLT Steps**) icon next to a traced execution in the CPI Helper popup.
+
+![SAP CPI Helper trace popup with XSLT debug icon](screenshots/XSLTDebugX_Trace_Popup.png)
+
+![SAP CPI Helper XSLT debug icon highlighted](screenshots/XSLTDebugX_Trace_Icon.png)
+
+#### 3. Inspect Debug Data & Click **Debug Externally**
+
+Select the highlighted green XSLT step in the iFlow to review captured **Properties**, **Headers**, **Body**, **Script**, **Log**, and **Info**, then click **Debug Externally**.
+
+![XSLTDebugX debug data modal with fictional sample data](screenshots/XSLTDebugX_Debug_Modal.png)
+
+#### 4. Imported Into CPI Playground
+
+CPI Playground strips `#share/...` (and any `/share/` suffix) from the address bar, decodes it purely client-side, switches straight to **XSLT** mode, and loads the XML payload, stylesheet, and mapped **XSLT Params** without auto-running or calling AI.
+
+![CPI Playground with XSLTDebugX trace context loaded](screenshots/XSLTDebugX_Imported_Playground.png)
 
 ## Expected Output Diff & Console Indicator
 
